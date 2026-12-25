@@ -800,8 +800,31 @@ if (-not $synced) {
     }
 }
 
+# 3. Set Windows short date format to DD/MM/YYYY (NLS pattern: dd/MM/yyyy)
+try {
+    Write-Host "Setting short date format to DD/MM/YYYY..."
+    Set-ItemProperty -Path "HKCU:\Control Panel\International" -Name "sShortDate" -Value "dd/MM/yyyy" -Force
+    Set-ItemProperty -Path "HKCU:\Control Panel\International" -Name "sDate" -Value "/" -Force
+
+    $notifyCode = @"
+using System;
+using System.Runtime.InteropServices;
+public class IntlNotify {
+    [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+}
+"@
+    Add-Type -TypeDefinition $notifyCode -ErrorAction SilentlyContinue
+    $notifyResult = [UIntPtr]::Zero
+    [IntlNotify]::SendMessageTimeout([IntPtr]0xFFFF, 0x001A, [UIntPtr]::Zero, "intl", 0x0002, 5000, [ref]$notifyResult) | Out-Null
+    Write-Host ("Short date format updated to dd/MM/yyyy (" + (Get-Date).ToString("dd/MM/yyyy") + ")") -ForegroundColor Green
+} catch {
+    Write-Host ("Warning: Could not update date format: " + $_.Exception.Message) -ForegroundColor Yellow
+}
+
 Write-Host ""
 Write-Host ("Current System Time: " + (Get-Date).ToString("dddd, dd MMMM yyyy HH:mm:ss")) -ForegroundColor Green
+Write-Host ("Date Format: " + (Get-Date).ToString("dd/MM/yyyy") + " (dd/MM/yyyy)") -ForegroundColor Cyan
 Write-Host ("Active TimeZone: " + $localTz.DisplayName) -ForegroundColor Cyan
 Write-Host ""
 Read-Host "Press Enter to close"
@@ -2063,6 +2086,34 @@ Read-Host "Press Enter to close"
         })
     }
 
+    $script:pendingActivateForSearch = $false
+    function Request-SearchFocus {
+        param(
+            [switch]$ActivateWindow,
+            [System.Windows.Threading.DispatcherPriority]$Priority = [System.Windows.Threading.DispatcherPriority]::Background
+        )
+        if ($null -eq $script:window -or $null -eq $script:txtSearch) { return }
+        if ($ActivateWindow) { $script:pendingActivateForSearch = $true }
+        [void]$script:window.Dispatcher.BeginInvoke($Priority, [System.Action] {
+            # Never steal focus or mouse capture mid-click (WPF resets IsPressed and drops Click)
+            if ([System.Windows.Input.Mouse]::LeftButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                [System.Windows.Input.Mouse]::RightButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                $null -ne [System.Windows.Input.Mouse]::Captured) {
+                $script:pendingActivateForSearch = $false
+                return
+            }
+            $doActivate = [bool]$script:pendingActivateForSearch
+            $script:pendingActivateForSearch = $false
+            if ($doActivate -and -not $script:window.IsActive) {
+                $script:window.Activate() | Out-Null
+            }
+            if ($null -ne $script:txtSearch) {
+                $script:txtSearch.Focus() | Out-Null
+                $script:txtSearch.SelectAll()
+            }
+        })
+    }
+
     function New-TaskRow {
         param(
             [string]       $Name,
@@ -2119,13 +2170,7 @@ Read-Host "Press Enter to close"
             catch {
                 Write-Log "ERROR: $taskName - $($_.Exception.Message)" -Level Error
             }
-            [void]$script:window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
-                $script:window.Activate() | Out-Null
-                if ($null -ne $script:txtSearch) {
-                    $script:txtSearch.Focus() | Out-Null
-                    $script:txtSearch.SelectAll()
-                }
-            })
+            Request-SearchFocus -ActivateWindow
         })
 
         $ParentStackPanel.Children.Add($rowGrid) | Out-Null
@@ -2247,13 +2292,7 @@ Read-Host "Press Enter to close"
             } else {
                 Write-Log "Info: No revert action needed for $name." -Level Info
             }
-            [void]$script:window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
-                $script:window.Activate() | Out-Null
-                if ($null -ne $script:txtSearch) {
-                    $script:txtSearch.Focus() | Out-Null
-                    $script:txtSearch.SelectAll()
-                }
-            })
+            Request-SearchFocus -ActivateWindow
         })
         $btnsPanel.Children.Add($btnRevert) | Out-Null
 
@@ -2283,13 +2322,7 @@ Read-Host "Press Enter to close"
             } catch {
                 Write-Log "ERROR: $name - $($_.Exception.Message)" -Level Error
             }
-            [void]$script:window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
-                $script:window.Activate() | Out-Null
-                if ($null -ne $script:txtSearch) {
-                    $script:txtSearch.Focus() | Out-Null
-                    $script:txtSearch.SelectAll()
-                }
-            })
+            Request-SearchFocus -ActivateWindow
         })
         $btnsPanel.Children.Add($btnRun) | Out-Null
 
@@ -2344,13 +2377,7 @@ Read-Host "Press Enter to close"
             } catch {
                 Write-Log "ERROR: $tName - $($_.Exception.Message)" -Level Error
             }
-            [void]$script:window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
-                $script:window.Activate() | Out-Null
-                if ($null -ne $script:txtSearch) {
-                    $script:txtSearch.Focus() | Out-Null
-                    $script:txtSearch.SelectAll()
-                }
-            })
+            Request-SearchFocus -ActivateWindow
         })
 
         $ParentStackPanel.Children.Add($btn) | Out-Null
@@ -2936,6 +2963,11 @@ Read-Host "Press Enter to close"
         }
         Update-SearchFilter
         [void]$script:txtSearch.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
+            if ([System.Windows.Input.Mouse]::LeftButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                [System.Windows.Input.Mouse]::RightButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                $null -ne [System.Windows.Input.Mouse]::Captured) {
+                return
+            }
             if ($null -ne $script:txtSearch) {
                 $script:txtSearch.Focus() | Out-Null
                 $script:txtSearch.SelectAll()
@@ -2957,6 +2989,11 @@ Read-Host "Press Enter to close"
         }
         Update-SearchFilter
         [void]$script:txtSearch.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
+            if ([System.Windows.Input.Mouse]::LeftButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                [System.Windows.Input.Mouse]::RightButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                $null -ne [System.Windows.Input.Mouse]::Captured) {
+                return
+            }
             if ($null -ne $script:txtSearch) {
                 $script:txtSearch.Focus() | Out-Null
                 $script:txtSearch.SelectAll()
@@ -2978,6 +3015,11 @@ Read-Host "Press Enter to close"
         }
         Update-SearchFilter
         [void]$script:txtSearch.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
+            if ([System.Windows.Input.Mouse]::LeftButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                [System.Windows.Input.Mouse]::RightButton -eq [System.Windows.Input.MouseButtonState]::Pressed -or
+                $null -ne [System.Windows.Input.Mouse]::Captured) {
+                return
+            }
             if ($null -ne $script:txtSearch) {
                 $script:txtSearch.Focus() | Out-Null
                 $script:txtSearch.SelectAll()
@@ -3253,13 +3295,7 @@ Read-Host "Press Enter to close"
                 }
             }
 
-            [void]$script:window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action] {
-                $script:window.Activate() | Out-Null
-                if ($null -ne $script:txtSearch) {
-                    $script:txtSearch.Focus() | Out-Null
-                    $script:txtSearch.SelectAll()
-                }
-            })
+            Request-SearchFocus -ActivateWindow
         }
     })
 
@@ -3482,14 +3518,9 @@ Read-Host "Press Enter to close"
         }
     })
 
-    # Auto-refocus and select search box when window becomes active
+    # Auto-refocus and select search box when window becomes active (deferred so it never cancels a click)
     $script:window.Add_Activated({
-        [void]$script:txtSearch.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [System.Action] {
-            if ($null -ne $script:txtSearch) {
-                $script:txtSearch.Focus() | Out-Null
-                $script:txtSearch.SelectAll()
-            }
-        })
+        Request-SearchFocus -Priority ([System.Windows.Threading.DispatcherPriority]::ContextIdle)
     })
 
     # ============================================================
