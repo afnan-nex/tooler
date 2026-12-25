@@ -189,7 +189,7 @@ public static extern IntPtr GetConsoleWindow();
             $cmd = "echo Installing $Name via Winget ($WingetId)... && winget install --id $WingetId --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo $Name installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
             Start-Process cmd -WindowStyle Minimized -ArgumentList "/k", $cmd
         } elseif (-not [string]::IsNullOrWhiteSpace($ChocoPkg)) {
-            $cmd = "echo Installing $Name via Chocolatey ($ChocoPkg)... && choco upgrade $ChocoPkg -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo $Name installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+            $cmd = "echo Installing $Name via Chocolatey ($ChocoPkg)... && choco upgrade $ChocoPkg -y --force --install-if-not-installed && echo. && echo $Name installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
             Start-Process cmd -WindowStyle Minimized -ArgumentList "/k", $cmd
         } elseif (-not [string]::IsNullOrWhiteSpace($WingetId)) {
             $cmd = "echo Installing $Name via Winget ($WingetId)... && winget install --id $WingetId --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo $Name installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
@@ -1538,13 +1538,7 @@ Read-Host "Press Enter to close"
 
 
     function Install-LocalSend {
-        $localSendCmd = ('echo Downloading LocalSend v1.17.0... && ' +
-            'curl.exe -L --retry 3 --retry-delay 2 -o "%TEMP%\localsend.exe" "https://github.com/localsend/localsend/releases/download/v1.17.0/LocalSend-1.17.0-windows-x86-64.exe" && ' +
-            'if exist "%TEMP%\localsend.exe" ' +
-            '(echo Installing LocalSend silently... && start /wait "" "%TEMP%\localsend.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS && echo LocalSend installation completed.) ' +
-            'else (echo Download failed.) && echo. && echo Press any key to exit . . . && pause >nul && exit')
-        
-        Start-Process cmd -WindowStyle Minimized -ArgumentList "/k", $localSendCmd
+        Install-AppPackage -Name "LocalSend" -ChocoPkg "localsend.install" -WingetId "LocalSend.LocalSend"
     }
 
     function Install-NotepadPP {
