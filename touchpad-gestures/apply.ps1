@@ -15,26 +15,42 @@ if (-not (Test-Path $exe)) {
     & (Join-Path $dir 'build.ps1')
 }
 
-# 1. One-time backup of Windows built-in 3- and 4-finger tap settings
+# 1. One-time backup of Windows default 3/4-finger tap & 3-finger slide settings
+$regNames = @(
+    'ThreeFingerTapEnabled',
+    'FourFingerTapEnabled',
+    'ThreeFingerSlideEnabled',
+    'ThreeFingerUp',
+    'ThreeFingerDown',
+    'ThreeFingerLeft',
+    'ThreeFingerRight'
+)
 if (-not (Test-Path $backupPath)) {
-    $p3 = Get-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-    $p4 = Get-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
-    $backup = @{
-        ThreeExisted = ($null -ne $p3)
-        ThreeValue   = if ($null -ne $p3) { [int]$p3.ThreeFingerTapEnabled } else { $null }
-        FourExisted  = ($null -ne $p4)
-        FourValue    = if ($null -ne $p4) { [int]$p4.FourFingerTapEnabled } else { $null }
+    $backup = @{}
+    foreach ($name in $regNames) {
+        $prop = Get-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+        $backup[$name] = @{
+            Existed = ($null -ne $prop)
+            Value   = if ($null -ne $prop) { [int]$prop.$name } else { $null }
+        }
     }
-    $backup | ConvertTo-Json | Out-File -FilePath $backupPath -Encoding UTF8
+    $backup | ConvertTo-Json -Depth 4 | Out-File -FilePath $backupPath -Encoding UTF8
 }
 
-# 2. Disable Windows built-in 3-finger (Search) & 4-finger (Notification Center) taps
+# 2. Configure Windows Precision TouchPad:
+#    - Disable default 3/4-finger taps (Search / Notifications)
+#    - Set 3-finger slide to Custom (65535): Up/Down = Nothing (0, handled by daemon), Left/Right = Switch apps (1, native Alt+Tab)
 if (-not (Test-Path $ptpKey)) {
     New-Item -Path $ptpKey -Force | Out-Null
 }
 Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -Value 0 -Type DWord -Force
 Set-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -Value 0 -Type DWord -Force
-Write-Host "Disabled Windows default 3- and 4-finger taps." -ForegroundColor Green
+Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerSlideEnabled' -Value 65535 -Type DWord -Force
+Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerUp' -Value 0 -Type DWord -Force
+Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerDown' -Value 0 -Type DWord -Force
+Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerLeft' -Value 1 -Type DWord -Force
+Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerRight' -Value 1 -Type DWord -Force
+Write-Host "Configured Precision TouchPad (custom 3F slide: Up/Down=daemon, L/R=1 Switch apps)." -ForegroundColor Green
 
 # 3. Stop existing instance and launch hidden in background
 Get-Process -Name 'TouchpadGestures' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

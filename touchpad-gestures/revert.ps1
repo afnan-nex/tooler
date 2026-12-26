@@ -16,23 +16,31 @@ if (Test-Path $shortcutPath) {
     Write-Host "Removed Startup shortcut." -ForegroundColor Green
 }
 
-# 3. Restore Windows built-in 3- and 4-finger tap settings
+# 3. Restore Windows default 3/4-finger tap & 3-finger slide settings
+$regNames = @(
+    'ThreeFingerTapEnabled',
+    'FourFingerTapEnabled',
+    'ThreeFingerSlideEnabled',
+    'ThreeFingerUp',
+    'ThreeFingerDown',
+    'ThreeFingerLeft',
+    'ThreeFingerRight'
+)
 if (Test-Path $backupPath) {
     $backup = Get-Content -Path $backupPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($backup.ThreeExisted) {
-        Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -Value ([int]$backup.ThreeValue) -Type DWord -Force
-    } else {
-        Remove-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-    }
-    if ($backup.FourExisted) {
-        Set-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -Value ([int]$backup.FourValue) -Type DWord -Force
-    } else {
-        Remove-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
+    foreach ($name in $regNames) {
+        $entry = $backup.PSObject.Properties[$name]
+        if ($null -ne $entry -and $entry.Value.Existed) {
+            Set-ItemProperty -Path $ptpKey -Name $name -Value ([int]$entry.Value.Value) -Type DWord -Force
+        } else {
+            Remove-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+        }
     }
     Remove-Item -Path $backupPath -Force
-    Write-Host "Restored original Windows 3- and 4-finger tap settings." -ForegroundColor Green
+    Write-Host "Restored original Windows Precision TouchPad settings." -ForegroundColor Green
 } else {
-    Remove-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-    Remove-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
-    Write-Host "Cleared custom 3- and 4-finger tap overrides (Windows defaults)." -ForegroundColor Yellow
+    foreach ($name in $regNames) {
+        Remove-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+    }
+    Write-Host "Cleared custom Precision TouchPad overrides (Windows defaults)." -ForegroundColor Yellow
 }

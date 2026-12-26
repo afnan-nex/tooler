@@ -7,8 +7,11 @@ Windows port of the tap & hold gestures from [`afnan-nex/my-omarchy/03-touchpad-
 | **3-finger tap** (≤ 450 ms) | Copy (`Ctrl+C`) | Terminal-aware: sends `Ctrl+Shift+C` in Windows Terminal, Alacritty, WezTerm, mintty, Kitty, Tabby, Hyper, Warp, Rio, Foot, ConEmu |
 | **4-finger tap** (≤ 450 ms) | Paste (`Ctrl+V`) | Terminal-aware: sends `Ctrl+Shift+V` in those same terminals |
 | **3-finger hold** (300 ms, stationary) | Select All (`Ctrl+A`) | Fires while held and suppresses the copy tap on lift |
+| **3-finger swipe up** | Maximize window | Ignores desktop/taskbar/shell windows |
+| **3-finger swipe down** | Restore / Minimize | Maximized → floating (`SW_RESTORE`); floating → minimized (`SW_MINIMIZE`) |
+| **3-finger swipe left / right** | Switch Apps (`Alt+Tab`) | Handled natively by Windows (`ThreeFingerSlideEnabled=65535`, `ThreeFingerLeft/Right=1`) |
 
-Swipes (3-finger / 4-finger drags) exceed the drift threshold (`span / 12` for 3F, `span / 10` for 4F) and are ignored so Windows multitasking gestures keep working.
+Configures Windows 11 custom per-direction 3-finger swipe (`ThreeFingerSlideEnabled = 65535`): `Up`/`Down` = `0` (handled by `TouchpadGestures.exe`), `Left`/`Right` = `1` (native Windows live-scrubbing Switch apps — verified on Windows 11 24H2; `4` is Switch desktops).
 
 ## Files
 - `TouchpadGestures.cs` — Zero-dependency C# Raw Input (`WM_INPUT`, Usage Page `0x0D` / Usage `0x05`) Precision TouchPad listener using `hid.dll` descriptor parsing.

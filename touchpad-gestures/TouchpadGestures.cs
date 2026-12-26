@@ -17,6 +17,8 @@ namespace ToolerTouchpadGestures
         const int HOLD_3F_MS = 300;            // Stationary 3-finger hold -> Select All
         const double MOVE_DIV_3F = 12.0;       // Max X/Y drift (span / 12) for 3-finger tap/hold
         const double MOVE_DIV_4F = 10.0;       // Max X/Y drift (span / 10) for 4-finger tap
+        const double SWIPE_DIV_3F = 7.0;       // Vertical travel (span / 7) for 3-finger swipe up/down
+        const double HORIZ_YIELD_DIV_3F = 24.0; // Early horizontal travel (span / 24) yields to Windows Alt+Tab
         const int COOLDOWN_AFTER_GESTURE_MS = 120;
 
         static bool s_debug = false;
@@ -97,6 +99,7 @@ namespace ToolerTouchpadGestures
         static bool s_moved4F = false;
         static bool s_h3Active = false;
         static bool s_h3Fired = false;
+        static bool s_swipe3Fired = false;
         static long s_h3StartMs = 0;
         static int s_h3TrackId = -1;
         static int s_h3StartX = 0;
@@ -377,8 +380,24 @@ namespace ToolerTouchpadGestures
         [DllImport("user32.dll", SetLastError = true)]
         static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+        const int SW_MAXIMIZE = 3;
+        const int SW_MINIMIZE = 6;
+        const int SW_RESTORE = 9;
+
         [DllImport("user32.dll")]
         static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
         [DllImport("user32.dll")]
         static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -434,6 +453,9 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  3-finger tap         -> Copy (Ctrl+C, or Ctrl+Shift+C in terminals)");
                     Console.WriteLine("  4-finger tap         -> Paste (Ctrl+V, or Ctrl+Shift+V in terminals)");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
+                    Console.WriteLine("  3-finger swipe up    -> Maximize active window");
+                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine();
                     Console.WriteLine("Options:");
                     Console.WriteLine("  --debug, -d          Print live touchpad & gesture events");
@@ -504,6 +526,9 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  3-finger tap         -> Copy   (" + (s_terminalAware ? "terminal-aware" : "Ctrl+C") + ")");
                     Console.WriteLine("  4-finger tap         -> Paste  (" + (s_terminalAware ? "terminal-aware" : "Ctrl+V") + ")");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
+                    Console.WriteLine("  3-finger swipe up    -> Maximize active window");
+                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine("Press Ctrl+C to exit.");
                     Console.WriteLine();
                 }
@@ -946,6 +971,7 @@ namespace ToolerTouchpadGestures
                 s_moved4F = false;
                 s_h3Active = false;
                 s_h3Fired = false;
+                s_swipe3Fired = false;
                 s_sawFive = (fingerCount >= 5);
                 s_trackContactId = GetFirstContactId();
                 if (s_trackContactId >= 0)
@@ -990,13 +1016,15 @@ namespace ToolerTouchpadGestures
                 }
             }
 
-            // Dedicated 3-finger hold tracking (300ms stationary -> Select All)
+            // Dedicated 3-finger hold (300ms -> Select All) & vertical swipe (max/restore/min);
+            // horizontal swipe is handled natively by Windows (ThreeFingerLeft/Right = 1 -> Switch apps)
             if (fingerCount == 3 && s_maxFingers == 3 && !s_sawFive)
             {
                 if (!s_h3Active)
                 {
                     s_h3Active = true;
                     s_h3Fired = false;
+                    s_swipe3Fired = false;
                     s_moved3F = false;
                     s_h3StartMs = now;
                     s_h3TrackId = GetFirstContactId();
@@ -1008,18 +1036,49 @@ namespace ToolerTouchpadGestures
                     }
                     StartHoldTimer();
                 }
-                else if (!s_h3Fired && !s_moved3F)
+                else if (!s_h3Fired && !s_swipe3Fired)
                 {
-                    if (s_h3TrackId >= 0 && s_activeContacts.ContainsKey(s_h3TrackId))
+                    if (s_h3TrackId < 0 || !s_activeContacts.ContainsKey(s_h3TrackId))
+                    {
+                        s_h3TrackId = GetFirstContactId();
+                        if (s_h3TrackId >= 0)
+                        {
+                            ContactState st = s_activeContacts[s_h3TrackId];
+                            s_h3StartX = st.X;
+                            s_h3StartY = st.Y;
+                        }
+                    }
+                    else
                     {
                         ContactState st = s_activeContacts[s_h3TrackId];
-                        int dx = Math.Abs(st.X - s_h3StartX);
-                        int dy = Math.Abs(st.Y - s_h3StartY);
-                        if (dx > (s_curSpanX / MOVE_DIV_3F) || dy > (s_curSpanY / MOVE_DIV_3F))
+                        int signedDx = st.X - s_h3StartX;
+                        int signedDy = st.Y - s_h3StartY;
+                        int dx = Math.Abs(signedDx);
+                        int dy = Math.Abs(signedDy);
+
+                        if (!s_moved3F && (dx > (s_curSpanX / MOVE_DIV_3F) || dy > (s_curSpanY / MOVE_DIV_3F)))
                         {
                             s_moved3F = true;
                             StopHoldTimer();
                             Log("3F HOLD cancelled (moved dx=" + dx + ", dy=" + dy + ")");
+                        }
+
+                        if (dx > (s_curSpanX / HORIZ_YIELD_DIV_3F) && dx > (dy * 1.25))
+                        {
+                            // Yield immediately to Windows native Switch apps (Alt+Tab) so 300ms Ctrl+A
+                            // or vertical swipe never fires and dismisses the Alt+Tab overlay
+                            s_swipe3Fired = true;
+                            s_moved3F = true;
+                            StopHoldTimer();
+                            Log("3F horizontal swipe -> yielded immediately to Windows Alt+Tab");
+                        }
+                        else if (dy > (s_curSpanY / SWIPE_DIV_3F) && dy > (dx * 1.6))
+                        {
+                            s_swipe3Fired = true;
+                            s_moved3F = true;
+                            s_lastGestureFireMs = now;
+                            StopHoldTimer();
+                            HandleThreeFingerSwipe(signedDy < 0);
                         }
                     }
                 }
@@ -1035,9 +1094,9 @@ namespace ToolerTouchpadGestures
             {
                 long dur = now - s_gestureStartMs;
                 bool inCooldown = (now - s_lastGestureFireMs) < COOLDOWN_AFTER_GESTURE_MS;
-                Log("TOUCH END max=" + s_maxFingers + " dur=" + dur + "ms moved3F=" + s_moved3F + " moved4F=" + s_moved4F + " h3Fired=" + s_h3Fired);
+                Log("TOUCH END max=" + s_maxFingers + " dur=" + dur + "ms moved3F=" + s_moved3F + " moved4F=" + s_moved4F + " h3Fired=" + s_h3Fired + " swipe3=" + s_swipe3Fired);
 
-                if (!inCooldown && !s_sawFive && !s_h3Fired && dur <= TAP_MAX_MS)
+                if (!inCooldown && !s_sawFive && !s_h3Fired && !s_swipe3Fired && dur <= TAP_MAX_MS)
                 {
                     if (s_maxFingers == 3 && !s_moved3F && !s_moved4F)
                     {
@@ -1060,10 +1119,60 @@ namespace ToolerTouchpadGestures
                 s_trackContactId = -1;
                 s_h3Active = false;
                 s_h3Fired = false;
+                s_swipe3Fired = false;
                 s_moved3F = false;
                 s_moved4F = false;
                 s_sawFive = false;
                 StopHoldTimer();
+            }
+        }
+
+        static bool IsShellWindow(IntPtr hWnd)
+        {
+            StringBuilder sb = new StringBuilder(256);
+            int len = GetClassName(hWnd, sb, sb.Capacity);
+            if (len <= 0) return false;
+            string cls = sb.ToString();
+            return cls.Equals("Progman", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void HandleThreeFingerSwipe(bool isUp)
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || IsShellWindow(fg) || IsIconic(fg))
+            {
+                Log("GESTURE -> 3-finger SWIPE " + (isUp ? "UP" : "DOWN") + " ignored (no eligible foreground window)");
+                return;
+            }
+
+            if (isUp)
+            {
+                if (!IsZoomed(fg))
+                {
+                    Log("GESTURE -> 3-finger SWIPE UP => Maximize window");
+                    ShowWindowAsync(fg, SW_MAXIMIZE);
+                }
+                else
+                {
+                    Log("GESTURE -> 3-finger SWIPE UP (already maximized)");
+                }
+            }
+            else
+            {
+                if (IsZoomed(fg))
+                {
+                    Log("GESTURE -> 3-finger SWIPE DOWN (maximized) => Restore / Floating");
+                    ShowWindowAsync(fg, SW_RESTORE);
+                }
+                else
+                {
+                    Log("GESTURE -> 3-finger SWIPE DOWN (floating) => Minimize");
+                    ShowWindowAsync(fg, SW_MINIMIZE);
+                }
             }
         }
 

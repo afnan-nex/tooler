@@ -1754,6 +1754,8 @@ namespace ToolerTouchpadGestures
         const int HOLD_3F_MS = 300;            // Stationary 3-finger hold -> Select All
         const double MOVE_DIV_3F = 12.0;       // Max X/Y drift (span / 12) for 3-finger tap/hold
         const double MOVE_DIV_4F = 10.0;       // Max X/Y drift (span / 10) for 4-finger tap
+        const double SWIPE_DIV_3F = 7.0;       // Vertical travel (span / 7) for 3-finger swipe up/down
+        const double HORIZ_YIELD_DIV_3F = 24.0; // Early horizontal travel (span / 24) yields to Windows Alt+Tab
         const int COOLDOWN_AFTER_GESTURE_MS = 120;
 
         static bool s_debug = false;
@@ -1834,6 +1836,7 @@ namespace ToolerTouchpadGestures
         static bool s_moved4F = false;
         static bool s_h3Active = false;
         static bool s_h3Fired = false;
+        static bool s_swipe3Fired = false;
         static long s_h3StartMs = 0;
         static int s_h3TrackId = -1;
         static int s_h3StartX = 0;
@@ -2114,8 +2117,24 @@ namespace ToolerTouchpadGestures
         [DllImport("user32.dll", SetLastError = true)]
         static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+        const int SW_MAXIMIZE = 3;
+        const int SW_MINIMIZE = 6;
+        const int SW_RESTORE = 9;
+
         [DllImport("user32.dll")]
         static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
         [DllImport("user32.dll")]
         static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -2171,6 +2190,9 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  3-finger tap         -> Copy (Ctrl+C, or Ctrl+Shift+C in terminals)");
                     Console.WriteLine("  4-finger tap         -> Paste (Ctrl+V, or Ctrl+Shift+V in terminals)");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
+                    Console.WriteLine("  3-finger swipe up    -> Maximize active window");
+                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine();
                     Console.WriteLine("Options:");
                     Console.WriteLine("  --debug, -d          Print live touchpad & gesture events");
@@ -2241,6 +2263,9 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  3-finger tap         -> Copy   (" + (s_terminalAware ? "terminal-aware" : "Ctrl+C") + ")");
                     Console.WriteLine("  4-finger tap         -> Paste  (" + (s_terminalAware ? "terminal-aware" : "Ctrl+V") + ")");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
+                    Console.WriteLine("  3-finger swipe up    -> Maximize active window");
+                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine("Press Ctrl+C to exit.");
                     Console.WriteLine();
                 }
@@ -2683,6 +2708,7 @@ namespace ToolerTouchpadGestures
                 s_moved4F = false;
                 s_h3Active = false;
                 s_h3Fired = false;
+                s_swipe3Fired = false;
                 s_sawFive = (fingerCount >= 5);
                 s_trackContactId = GetFirstContactId();
                 if (s_trackContactId >= 0)
@@ -2727,13 +2753,15 @@ namespace ToolerTouchpadGestures
                 }
             }
 
-            // Dedicated 3-finger hold tracking (300ms stationary -> Select All)
+            // Dedicated 3-finger hold (300ms -> Select All) & vertical swipe (max/restore/min);
+            // horizontal swipe is handled natively by Windows (ThreeFingerLeft/Right = 1 -> Switch apps)
             if (fingerCount == 3 && s_maxFingers == 3 && !s_sawFive)
             {
                 if (!s_h3Active)
                 {
                     s_h3Active = true;
                     s_h3Fired = false;
+                    s_swipe3Fired = false;
                     s_moved3F = false;
                     s_h3StartMs = now;
                     s_h3TrackId = GetFirstContactId();
@@ -2745,18 +2773,49 @@ namespace ToolerTouchpadGestures
                     }
                     StartHoldTimer();
                 }
-                else if (!s_h3Fired && !s_moved3F)
+                else if (!s_h3Fired && !s_swipe3Fired)
                 {
-                    if (s_h3TrackId >= 0 && s_activeContacts.ContainsKey(s_h3TrackId))
+                    if (s_h3TrackId < 0 || !s_activeContacts.ContainsKey(s_h3TrackId))
+                    {
+                        s_h3TrackId = GetFirstContactId();
+                        if (s_h3TrackId >= 0)
+                        {
+                            ContactState st = s_activeContacts[s_h3TrackId];
+                            s_h3StartX = st.X;
+                            s_h3StartY = st.Y;
+                        }
+                    }
+                    else
                     {
                         ContactState st = s_activeContacts[s_h3TrackId];
-                        int dx = Math.Abs(st.X - s_h3StartX);
-                        int dy = Math.Abs(st.Y - s_h3StartY);
-                        if (dx > (s_curSpanX / MOVE_DIV_3F) || dy > (s_curSpanY / MOVE_DIV_3F))
+                        int signedDx = st.X - s_h3StartX;
+                        int signedDy = st.Y - s_h3StartY;
+                        int dx = Math.Abs(signedDx);
+                        int dy = Math.Abs(signedDy);
+
+                        if (!s_moved3F && (dx > (s_curSpanX / MOVE_DIV_3F) || dy > (s_curSpanY / MOVE_DIV_3F)))
                         {
                             s_moved3F = true;
                             StopHoldTimer();
                             Log("3F HOLD cancelled (moved dx=" + dx + ", dy=" + dy + ")");
+                        }
+
+                        if (dx > (s_curSpanX / HORIZ_YIELD_DIV_3F) && dx > (dy * 1.25))
+                        {
+                            // Yield immediately to Windows native Switch apps (Alt+Tab) so 300ms Ctrl+A
+                            // or vertical swipe never fires and dismisses the Alt+Tab overlay
+                            s_swipe3Fired = true;
+                            s_moved3F = true;
+                            StopHoldTimer();
+                            Log("3F horizontal swipe -> yielded immediately to Windows Alt+Tab");
+                        }
+                        else if (dy > (s_curSpanY / SWIPE_DIV_3F) && dy > (dx * 1.6))
+                        {
+                            s_swipe3Fired = true;
+                            s_moved3F = true;
+                            s_lastGestureFireMs = now;
+                            StopHoldTimer();
+                            HandleThreeFingerSwipe(signedDy < 0);
                         }
                     }
                 }
@@ -2772,9 +2831,9 @@ namespace ToolerTouchpadGestures
             {
                 long dur = now - s_gestureStartMs;
                 bool inCooldown = (now - s_lastGestureFireMs) < COOLDOWN_AFTER_GESTURE_MS;
-                Log("TOUCH END max=" + s_maxFingers + " dur=" + dur + "ms moved3F=" + s_moved3F + " moved4F=" + s_moved4F + " h3Fired=" + s_h3Fired);
+                Log("TOUCH END max=" + s_maxFingers + " dur=" + dur + "ms moved3F=" + s_moved3F + " moved4F=" + s_moved4F + " h3Fired=" + s_h3Fired + " swipe3=" + s_swipe3Fired);
 
-                if (!inCooldown && !s_sawFive && !s_h3Fired && dur <= TAP_MAX_MS)
+                if (!inCooldown && !s_sawFive && !s_h3Fired && !s_swipe3Fired && dur <= TAP_MAX_MS)
                 {
                     if (s_maxFingers == 3 && !s_moved3F && !s_moved4F)
                     {
@@ -2797,10 +2856,60 @@ namespace ToolerTouchpadGestures
                 s_trackContactId = -1;
                 s_h3Active = false;
                 s_h3Fired = false;
+                s_swipe3Fired = false;
                 s_moved3F = false;
                 s_moved4F = false;
                 s_sawFive = false;
                 StopHoldTimer();
+            }
+        }
+
+        static bool IsShellWindow(IntPtr hWnd)
+        {
+            StringBuilder sb = new StringBuilder(256);
+            int len = GetClassName(hWnd, sb, sb.Capacity);
+            if (len <= 0) return false;
+            string cls = sb.ToString();
+            return cls.Equals("Progman", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   cls.Equals("Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void HandleThreeFingerSwipe(bool isUp)
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero || IsShellWindow(fg) || IsIconic(fg))
+            {
+                Log("GESTURE -> 3-finger SWIPE " + (isUp ? "UP" : "DOWN") + " ignored (no eligible foreground window)");
+                return;
+            }
+
+            if (isUp)
+            {
+                if (!IsZoomed(fg))
+                {
+                    Log("GESTURE -> 3-finger SWIPE UP => Maximize window");
+                    ShowWindowAsync(fg, SW_MAXIMIZE);
+                }
+                else
+                {
+                    Log("GESTURE -> 3-finger SWIPE UP (already maximized)");
+                }
+            }
+            else
+            {
+                if (IsZoomed(fg))
+                {
+                    Log("GESTURE -> 3-finger SWIPE DOWN (maximized) => Restore / Floating");
+                    ShowWindowAsync(fg, SW_RESTORE);
+                }
+                else
+                {
+                    Log("GESTURE -> 3-finger SWIPE DOWN (floating) => Minimize");
+                    ShowWindowAsync(fg, SW_MINIMIZE);
+                }
             }
         }
 
@@ -2901,6 +3010,9 @@ Write-Host "=== Setting Up Precision TouchPad Gestures ===" -ForegroundColor Cya
 Write-Host "  3-finger tap         -> Copy (Ctrl+C / Ctrl+Shift+C in terminals)" -ForegroundColor Cyan
 Write-Host "  4-finger tap         -> Paste (Ctrl+V / Ctrl+Shift+V in terminals)" -ForegroundColor Cyan
 Write-Host "  3-finger hold 300ms  -> Select All (Ctrl+A)" -ForegroundColor Cyan
+Write-Host "  3-finger swipe up    -> Maximize active window" -ForegroundColor Cyan
+Write-Host "  3-finger swipe down  -> Restore (maximized) / Minimize (floating)" -ForegroundColor Cyan
+Write-Host "  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)" -ForegroundColor Cyan
 Write-Host ""
 
 try {
@@ -2923,26 +3035,41 @@ try {
         throw "Compilation failed with exit code $LASTEXITCODE"
     }
 
-    # 2. One-time backup of Windows default 3- and 4-finger tap settings
+    # 2. One-time backup of Windows default 3/4-finger tap & 3-finger slide settings
+    $regNames = @(
+        'ThreeFingerTapEnabled',
+        'FourFingerTapEnabled',
+        'ThreeFingerSlideEnabled',
+        'ThreeFingerUp',
+        'ThreeFingerDown',
+        'ThreeFingerLeft',
+        'ThreeFingerRight'
+    )
     if (-not (Test-Path $backupPath)) {
-        $p3 = Get-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-        $p4 = Get-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
-        $backup = @{
-            ThreeExisted = ($null -ne $p3)
-            ThreeValue   = if ($null -ne $p3) { [int]$p3.ThreeFingerTapEnabled } else { $null }
-            FourExisted  = ($null -ne $p4)
-            FourValue    = if ($null -ne $p4) { [int]$p4.FourFingerTapEnabled } else { $null }
+        $backup = @{}
+        foreach ($name in $regNames) {
+            $prop = Get-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+            $backup[$name] = @{
+                Existed = ($null -ne $prop)
+                Value   = if ($null -ne $prop) { [int]$prop.$name } else { $null }
+            }
         }
-        $backup | ConvertTo-Json | Out-File -FilePath $backupPath -Encoding UTF8
+        $backup | ConvertTo-Json -Depth 4 | Out-File -FilePath $backupPath -Encoding UTF8
     }
 
-    # 3. Disable Windows built-in 3-finger (Search) and 4-finger (Notification Center) taps
+    # 3. Disable default 3/4-finger taps & configure custom 3-finger slide:
+    #    Up/Down = 0 (handled by daemon), Left/Right = 1 (native Windows Switch apps / Alt+Tab)
     if (-not (Test-Path $ptpKey)) {
         New-Item -Path $ptpKey -Force | Out-Null
     }
     Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -Value 0 -Type DWord -Force
     Set-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -Value 0 -Type DWord -Force
-    Write-Host "Disabled Windows default 3- and 4-finger taps in registry." -ForegroundColor Green
+    Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerSlideEnabled' -Value 65535 -Type DWord -Force
+    Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerUp' -Value 0 -Type DWord -Force
+    Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerDown' -Value 0 -Type DWord -Force
+    Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerLeft' -Value 1 -Type DWord -Force
+    Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerRight' -Value 1 -Type DWord -Force
+    Write-Host "Configured Precision TouchPad (custom 3F slide: Up/Down=daemon, L/R=1 Switch apps)." -ForegroundColor Green
 
     # 4. Launch daemon silently in the background
     Start-Process -FilePath $exe -WindowStyle Hidden
@@ -2999,25 +3126,33 @@ try {
         Write-Host "Removed Startup shortcut." -ForegroundColor Green
     }
 
-    # 3. Restore Windows default 3- and 4-finger tap settings
+    # 3. Restore Windows default 3/4-finger tap & 3-finger slide settings
+    $regNames = @(
+        'ThreeFingerTapEnabled',
+        'FourFingerTapEnabled',
+        'ThreeFingerSlideEnabled',
+        'ThreeFingerUp',
+        'ThreeFingerDown',
+        'ThreeFingerLeft',
+        'ThreeFingerRight'
+    )
     if (Test-Path $backupPath) {
         $backup = Get-Content -Path $backupPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($backup.ThreeExisted) {
-            Set-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -Value ([int]$backup.ThreeValue) -Type DWord -Force
-        } else {
-            Remove-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-        }
-        if ($backup.FourExisted) {
-            Set-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -Value ([int]$backup.FourValue) -Type DWord -Force
-        } else {
-            Remove-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
+        foreach ($name in $regNames) {
+            $entry = $backup.PSObject.Properties[$name]
+            if ($null -ne $entry -and $entry.Value.Existed) {
+                Set-ItemProperty -Path $ptpKey -Name $name -Value ([int]$entry.Value.Value) -Type DWord -Force
+            } else {
+                Remove-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+            }
         }
         Remove-Item -Path $backupPath -Force -ErrorAction SilentlyContinue
-        Write-Host "Restored original Windows 3- and 4-finger tap settings." -ForegroundColor Green
+        Write-Host "Restored original Windows Precision TouchPad settings." -ForegroundColor Green
     } else {
-        Remove-ItemProperty -Path $ptpKey -Name 'ThreeFingerTapEnabled' -ErrorAction SilentlyContinue
-        Remove-ItemProperty -Path $ptpKey -Name 'FourFingerTapEnabled' -ErrorAction SilentlyContinue
-        Write-Host "Cleared custom 3- and 4-finger tap overrides (Windows defaults)." -ForegroundColor Yellow
+        foreach ($name in $regNames) {
+            Remove-ItemProperty -Path $ptpKey -Name $name -ErrorAction SilentlyContinue
+        }
+        Write-Host "Cleared custom Precision TouchPad overrides (Windows defaults)." -ForegroundColor Yellow
     }
 
     # 4. Restart Explorer so Windows immediately reloads default tap actions
@@ -4445,7 +4580,7 @@ Read-Host "Press Enter to close"
         @{
             Name        = "Touchpad Gestures"
             Category    = "System Tweaks"
-            Description = "Run: 3F tap=Copy, 4F tap=Paste, 3F hold 300ms=Select All (restarts Explorer & adds Startup)  |  Revert: Stop, restore defaults & restart Explorer"
+            Description = "Run: 3F tap=Copy, 4F tap=Paste, 3F hold 300ms=Select All, 3F swipe up/down=Max/Restore/Min, L/R=Switch apps  |  Revert: Restore defaults"
             On          = { Enable-TouchpadGestures }
             Off         = { Disable-TouchpadGestures }
         },
