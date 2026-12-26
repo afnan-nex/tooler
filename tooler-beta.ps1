@@ -1254,6 +1254,460 @@ Read-Host "Press Enter to close"
         Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
     }
 
+    function Enable-ShareXOCRWorkflow {
+        $engine = if ($null -ne $script:PreferredPkgEngine) { $script:PreferredPkgEngine } else { "Choco" }
+        $psCode = @'
+$ErrorActionPreference = 'Stop'
+$preferredEngine = '__PKG_ENGINE__'
+
+Write-Host "=== Configuring ShareX Screenshot & Silent OCR Workflows ===" -ForegroundColor Cyan
+
+function Find-ShareXExecutable {
+    $running = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($running -and $running.Path -and (Test-Path $running.Path)) {
+        return $running.Path
+    }
+
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'ShareX\ShareX.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'ShareX\ShareX.exe'),
+        (Join-Path $env:LOCALAPPDATA 'ShareX\ShareX.exe'),
+        (Join-Path $env:ProgramData 'chocolatey\lib\sharex\tools\ShareX.exe'),
+        (Join-Path $env:USERPROFILE 'scoop\apps\sharex\current\ShareX.exe')
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+
+    $uninstallRoots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($root in $uninstallRoots) {
+        $entry = Get-ItemProperty -Path $root -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'ShareX*' -and $_.InstallLocation } |
+            Select-Object -First 1
+        if ($entry) {
+            $exe = Join-Path $entry.InstallLocation 'ShareX.exe'
+            if (Test-Path $exe) { return $exe }
+        }
+    }
+
+    return $null
+}
+
+function Find-ShareXConfigDir {
+    param([string]$ShareXExe)
+
+    $defaultDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ShareX'
+
+    if ($ShareXExe -and (Test-Path $ShareXExe)) {
+        $exeDir = Split-Path $ShareXExe -Parent
+
+        # Portable personal path override (PersonalPath.cfg)
+        $personalCfg = Join-Path $exeDir 'PersonalPath.cfg'
+        if (Test-Path $personalCfg) {
+            $custom = (Get-Content -Path $personalCfg -Raw -ErrorAction SilentlyContinue)
+            if (-not [string]::IsNullOrWhiteSpace($custom)) {
+                $custom = $custom.Trim()
+                if (-not [System.IO.Path]::IsPathRooted($custom)) {
+                    $custom = Join-Path $exeDir $custom
+                }
+                if (Test-Path $custom) { return $custom }
+            }
+        }
+
+        # Portable ShareX subfolder or side-by-side JSON files
+        $portableSub = Join-Path $exeDir 'ShareX'
+        if ((Test-Path (Join-Path $portableSub 'ApplicationConfig.json')) -or (Test-Path (Join-Path $portableSub 'HotkeysConfig.json'))) {
+            return $portableSub
+        }
+        if ((Test-Path (Join-Path $exeDir 'ApplicationConfig.json')) -or (Test-Path (Join-Path $exeDir 'HotkeysConfig.json'))) {
+            return $exeDir
+        }
+    }
+
+    return $defaultDir
+}
+
+function Stop-ShareXProcess {
+    $procs = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if (-not $procs) { return $false }
+
+    Write-Host "Closing running ShareX instance(s) so configs are not overwritten..." -ForegroundColor Yellow
+    foreach ($p in $procs) {
+        try {
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) {
+                [void]$p.CloseMainWindow()
+            }
+        } catch {}
+    }
+
+    $deadline = (Get-Date).AddSeconds(4)
+    while ((Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+
+    $remaining = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if ($remaining) {
+        $remaining | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
+    return $true
+}
+
+function Normalize-Hotkey {
+    param([string]$Hotkey)
+    if ([string]::IsNullOrWhiteSpace($Hotkey)) { return '' }
+    return (($Hotkey -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne '' } | Sort-Object) -join ',')
+}
+
+function Write-Utf8NoBom {
+    param([string]$Path, [string]$Content)
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
+try {
+    # 1. Locate ShareX (install using preferred package engine if missing)
+    $shareXExe = Find-ShareXExecutable
+    if (-not $shareXExe) {
+        Write-Host ("ShareX not found. Installing via " + $preferredEngine + "...") -ForegroundColor Yellow
+        $hasWinget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
+        $hasChoco  = [bool](Get-Command choco -ErrorAction SilentlyContinue)
+
+        if ($preferredEngine -eq 'Winget' -and $hasWinget) {
+            winget install --id ShareX.ShareX --exact --silent --accept-source-agreements --accept-package-agreements
+        } elseif ($hasChoco) {
+            choco upgrade sharex -y --force --install-if-not-installed
+        } elseif ($hasWinget) {
+            winget install --id ShareX.ShareX --exact --silent --accept-source-agreements --accept-package-agreements
+        } else {
+            throw "Neither Chocolatey nor Winget is available to install ShareX."
+        }
+
+        $shareXExe = Find-ShareXExecutable
+        if (-not $shareXExe) {
+            Write-Host "Warning: ShareX installed, but ShareX.exe was not detected in standard paths." -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host ("Found ShareX: " + $shareXExe) -ForegroundColor Green
+    }
+
+    # 2. Resolve config directory (supports both Documents\ShareX and portable installs)
+    $configDir = Find-ShareXConfigDir -ShareXExe $shareXExe
+    $appCfgPath = Join-Path $configDir 'ApplicationConfig.json'
+    $hkCfgPath  = Join-Path $configDir 'HotkeysConfig.json'
+    Write-Host ("ShareX Config Directory: " + $configDir) -ForegroundColor Cyan
+
+    # 3. Bootstrap default config files on a fresh install if missing
+    if ((-not (Test-Path $appCfgPath) -or -not (Test-Path $hkCfgPath)) -and $shareXExe) {
+        Write-Host "Generating initial ShareX configuration files..." -ForegroundColor Cyan
+        Start-Process -FilePath $shareXExe -ArgumentList '-silent' | Out-Null
+        $waitUntil = (Get-Date).AddSeconds(15)
+        while (((-not (Test-Path $appCfgPath)) -or (-not (Test-Path $hkCfgPath))) -and (Get-Date) -lt $waitUntil) {
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
+    # 4. Stop ShareX before modifying JSON files (otherwise ShareX overwrites them on exit)
+    [void](Stop-ShareXProcess)
+
+    if (-not (Test-Path $configDir)) {
+        New-Item -ItemType Directory -Path $configDir -Force | Out-Null
+    }
+    $backupDir = Join-Path $configDir 'Backup'
+    if (-not (Test-Path $backupDir)) {
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    }
+
+    # 5. One-time backups for clean Revert
+    $appBak = Join-Path $backupDir 'ApplicationConfig.tooler-bak.json'
+    $hkBak  = Join-Path $backupDir 'HotkeysConfig.tooler-bak.json'
+    $regBak = Join-Path $backupDir 'PrintScreenReg.tooler-bak.json'
+
+    if ((Test-Path $appCfgPath) -and -not (Test-Path $appBak)) {
+        Copy-Item -Path $appCfgPath -Destination $appBak -Force
+    }
+    if ((Test-Path $hkCfgPath) -and -not (Test-Path $hkBak)) {
+        Copy-Item -Path $hkCfgPath -Destination $hkBak -Force
+    }
+    if (-not (Test-Path $regBak)) {
+        $kbReg = Get-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'PrintScreenKeyForSnippingEnabled' -ErrorAction SilentlyContinue
+        $regState = @{
+            Existed = ($null -ne $kbReg)
+            Value   = if ($null -ne $kbReg) { [int]$kbReg.PrintScreenKeyForSnippingEnabled } else { $null }
+        }
+        Write-Utf8NoBom -Path $regBak -Content ($regState | ConvertTo-Json)
+    }
+
+    # 6. Disable Windows Snipping Tool interception on Print Screen
+    Write-Host "Disabling Windows Snipping Tool Print Screen shortcut..." -ForegroundColor Cyan
+    if (-not (Test-Path 'HKCU:\Control Panel\Keyboard')) {
+        New-Item -Path 'HKCU:\Control Panel\Keyboard' -Force | Out-Null
+    }
+    Set-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'PrintScreenKeyForSnippingEnabled' -Value 0 -Type DWord -Force
+
+    # 7. Update ApplicationConfig.json: enable silent background OCR + auto-copy
+    if (Test-Path $appCfgPath) {
+        $appCfg = Get-Content -Path $appCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } else {
+        $appCfg = [PSCustomObject]@{}
+    }
+    if (-not $appCfg.PSObject.Properties['DefaultTaskSettings'] -or $null -eq $appCfg.DefaultTaskSettings) {
+        $appCfg | Add-Member -NotePropertyName 'DefaultTaskSettings' -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    if (-not $appCfg.DefaultTaskSettings.PSObject.Properties['CaptureSettings'] -or $null -eq $appCfg.DefaultTaskSettings.CaptureSettings) {
+        $appCfg.DefaultTaskSettings | Add-Member -NotePropertyName 'CaptureSettings' -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    if (-not $appCfg.DefaultTaskSettings.CaptureSettings.PSObject.Properties['OCROptions'] -or $null -eq $appCfg.DefaultTaskSettings.CaptureSettings.OCROptions) {
+        $appCfg.DefaultTaskSettings.CaptureSettings | Add-Member -NotePropertyName 'OCROptions' -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    $appCfg.DefaultTaskSettings.CaptureSettings.OCROptions | Add-Member -NotePropertyName 'Silent' -NotePropertyValue $true -Force
+    $appCfg.DefaultTaskSettings.CaptureSettings.OCROptions | Add-Member -NotePropertyName 'AutoCopy' -NotePropertyValue $true -Force
+    Write-Utf8NoBom -Path $appCfgPath -Content ($appCfg | ConvertTo-Json -Depth 100)
+    Write-Host "Updated ApplicationConfig.json (OCROptions.Silent = true, AutoCopy = true)." -ForegroundColor Green
+
+    # 8. Update HotkeysConfig.json: PrtScr (Copy + Save) & Alt+PrtScr (Silent OCR only)
+    if (Test-Path $hkCfgPath) {
+        $hkCfg = Get-Content -Path $hkCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } else {
+        $hkCfg = [PSCustomObject]@{ Hotkeys = @() }
+    }
+    if (-not $hkCfg.PSObject.Properties['Hotkeys'] -or $null -eq $hkCfg.Hotkeys) {
+        $hkCfg | Add-Member -NotePropertyName 'Hotkeys' -NotePropertyValue @() -Force
+    }
+
+    $hotkeysList = [System.Collections.ArrayList]@($hkCfg.Hotkeys)
+    $templateTaskJson = $null
+    if ($hotkeysList.Count -gt 0 -and $null -ne $hotkeysList[0].TaskSettings) {
+        $templateTaskJson = $hotkeysList[0].TaskSettings | ConvertTo-Json -Depth 100
+    }
+
+    function Set-ShareXHotkey {
+        param(
+            [string]$HotkeyLabel,
+            [string]$AfterCaptureJob
+        )
+        $targetNorm = Normalize-Hotkey $HotkeyLabel
+        $existing = $hotkeysList | Where-Object {
+            (-not [bool]$_.HotkeyInfo.Win) -and ((Normalize-Hotkey $_.HotkeyInfo.Hotkey) -eq $targetNorm)
+        } | Select-Object -First 1
+
+        if ($existing) {
+            $existing.TaskSettings | Add-Member -NotePropertyName 'Job' -NotePropertyValue 'RectangleRegion' -Force
+            $existing.TaskSettings | Add-Member -NotePropertyName 'UseDefaultAfterCaptureJob' -NotePropertyValue $false -Force
+            $existing.TaskSettings | Add-Member -NotePropertyName 'AfterCaptureJob' -NotePropertyValue $AfterCaptureJob -Force
+        } else {
+            if ($templateTaskJson) {
+                $taskSettings = $templateTaskJson | ConvertFrom-Json
+            } else {
+                $taskSettings = [PSCustomObject]@{
+                    Description = ''
+                }
+            }
+            $taskSettings | Add-Member -NotePropertyName 'Job' -NotePropertyValue 'RectangleRegion' -Force
+            $taskSettings | Add-Member -NotePropertyName 'UseDefaultAfterCaptureJob' -NotePropertyValue $false -Force
+            $taskSettings | Add-Member -NotePropertyName 'AfterCaptureJob' -NotePropertyValue $AfterCaptureJob -Force
+
+            $newEntry = [PSCustomObject]@{
+                HotkeyInfo = [PSCustomObject]@{
+                    Hotkey = $HotkeyLabel
+                    Win    = $false
+                }
+                TaskSettings = $taskSettings
+            }
+            [void]$hotkeysList.Add($newEntry)
+        }
+    }
+
+    Set-ShareXHotkey -HotkeyLabel 'PrintScreen' -AfterCaptureJob 'CopyImageToClipboard, SaveImageToFile'
+    Set-ShareXHotkey -HotkeyLabel 'PrintScreen, Alt' -AfterCaptureJob 'DoOCR'
+
+    $hkCfg.Hotkeys = @($hotkeysList)
+    Write-Utf8NoBom -Path $hkCfgPath -Content ($hkCfg | ConvertTo-Json -Depth 100)
+    Write-Host "Updated HotkeysConfig.json:" -ForegroundColor Green
+    Write-Host "  - PrintScreen      -> Region Capture (CopyImageToClipboard, SaveImageToFile)" -ForegroundColor Cyan
+    Write-Host "  - Alt+PrintScreen  -> Region Capture (DoOCR only, silent)" -ForegroundColor Cyan
+
+    # 9. Relaunch ShareX silently so updated hotkeys take effect immediately
+    if ($shareXExe -and (Test-Path $shareXExe)) {
+        Write-Host "Relaunching ShareX in background..." -ForegroundColor Cyan
+        Start-Process -FilePath $shareXExe -ArgumentList '-silent' | Out-Null
+    }
+
+    Write-Host ""
+    Write-Host "ShareX OCR workflows configured successfully!" -ForegroundColor Green
+    Write-Host "Note: If Print Screen still opens Snipping Tool, sign out and back in once." -ForegroundColor Yellow
+} catch {
+    Write-Host ("Error: " + $_.Exception.Message) -ForegroundColor Red
+}
+Read-Host "Press Enter to close"
+'@
+        $psCode = $psCode.Replace('__PKG_ENGINE__', $engine)
+        $tmp = "$env:TEMP\enable_sharex_ocr.ps1"
+        $psCode | Out-File -FilePath $tmp -Encoding UTF8
+        Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
+    }
+
+    function Disable-ShareXOCRWorkflow {
+        $psCode = @'
+$ErrorActionPreference = 'Stop'
+
+Write-Host "=== Reverting ShareX Screenshot & Silent OCR Workflows ===" -ForegroundColor Cyan
+
+function Find-ShareXExecutable {
+    $running = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($running -and $running.Path -and (Test-Path $running.Path)) {
+        return $running.Path
+    }
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'ShareX\ShareX.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'ShareX\ShareX.exe'),
+        (Join-Path $env:LOCALAPPDATA 'ShareX\ShareX.exe'),
+        (Join-Path $env:ProgramData 'chocolatey\lib\sharex\tools\ShareX.exe'),
+        (Join-Path $env:USERPROFILE 'scoop\apps\sharex\current\ShareX.exe')
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    return $null
+}
+
+function Find-ShareXConfigDir {
+    param([string]$ShareXExe)
+    $defaultDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ShareX'
+    if ($ShareXExe -and (Test-Path $ShareXExe)) {
+        $exeDir = Split-Path $ShareXExe -Parent
+        $personalCfg = Join-Path $exeDir 'PersonalPath.cfg'
+        if (Test-Path $personalCfg) {
+            $custom = (Get-Content -Path $personalCfg -Raw -ErrorAction SilentlyContinue)
+            if (-not [string]::IsNullOrWhiteSpace($custom)) {
+                $custom = $custom.Trim()
+                if (-not [System.IO.Path]::IsPathRooted($custom)) { $custom = Join-Path $exeDir $custom }
+                if (Test-Path $custom) { return $custom }
+            }
+        }
+        $portableSub = Join-Path $exeDir 'ShareX'
+        if ((Test-Path (Join-Path $portableSub 'ApplicationConfig.json')) -or (Test-Path (Join-Path $portableSub 'HotkeysConfig.json'))) {
+            return $portableSub
+        }
+        if ((Test-Path (Join-Path $exeDir 'ApplicationConfig.json')) -or (Test-Path (Join-Path $exeDir 'HotkeysConfig.json'))) {
+            return $exeDir
+        }
+    }
+    return $defaultDir
+}
+
+function Stop-ShareXProcess {
+    $procs = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if (-not $procs) { return $false }
+    foreach ($p in $procs) {
+        try {
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() }
+        } catch {}
+    }
+    $deadline = (Get-Date).AddSeconds(4)
+    while ((Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $remaining = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if ($remaining) {
+        $remaining | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
+    return $true
+}
+
+function Normalize-Hotkey {
+    param([string]$Hotkey)
+    if ([string]::IsNullOrWhiteSpace($Hotkey)) { return '' }
+    return (($Hotkey -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -ne '' } | Sort-Object) -join ',')
+}
+
+function Write-Utf8NoBom {
+    param([string]$Path, [string]$Content)
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
+try {
+    $shareXExe = Find-ShareXExecutable
+    $configDir = Find-ShareXConfigDir -ShareXExe $shareXExe
+    $backupDir = Join-Path $configDir 'Backup'
+    $appCfgPath = Join-Path $configDir 'ApplicationConfig.json'
+    $hkCfgPath  = Join-Path $configDir 'HotkeysConfig.json'
+    $appBak = Join-Path $backupDir 'ApplicationConfig.tooler-bak.json'
+    $hkBak  = Join-Path $backupDir 'HotkeysConfig.tooler-bak.json'
+    $regBak = Join-Path $backupDir 'PrintScreenReg.tooler-bak.json'
+
+    $wasRunning = Stop-ShareXProcess
+
+    # 1. Restore ApplicationConfig.json
+    if (Test-Path $appBak) {
+        Copy-Item -Path $appBak -Destination $appCfgPath -Force
+        Remove-Item -Path $appBak -Force -ErrorAction SilentlyContinue
+        Write-Host "Restored ApplicationConfig.json from backup." -ForegroundColor Green
+    } elseif (Test-Path $appCfgPath) {
+        $appCfg = Get-Content -Path $appCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($appCfg.DefaultTaskSettings.CaptureSettings.OCROptions) {
+            $appCfg.DefaultTaskSettings.CaptureSettings.OCROptions | Add-Member -NotePropertyName 'Silent' -NotePropertyValue $false -Force
+            Write-Utf8NoBom -Path $appCfgPath -Content ($appCfg | ConvertTo-Json -Depth 100)
+            Write-Host "Set OCROptions.Silent = false in ApplicationConfig.json." -ForegroundColor Yellow
+        }
+    }
+
+    # 2. Restore HotkeysConfig.json
+    if (Test-Path $hkBak) {
+        Copy-Item -Path $hkBak -Destination $hkCfgPath -Force
+        Remove-Item -Path $hkBak -Force -ErrorAction SilentlyContinue
+        Write-Host "Restored HotkeysConfig.json from backup." -ForegroundColor Green
+    } elseif (Test-Path $hkCfgPath) {
+        $hkCfg = Get-Content -Path $hkCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($hk in @($hkCfg.Hotkeys)) {
+            $norm = Normalize-Hotkey $hk.HotkeyInfo.Hotkey
+            if ((-not [bool]$hk.HotkeyInfo.Win) -and ($norm -eq 'printscreen' -or $norm -eq 'alt,printscreen')) {
+                $hk.TaskSettings | Add-Member -NotePropertyName 'UseDefaultAfterCaptureJob' -NotePropertyValue $true -Force
+            }
+        }
+        Write-Utf8NoBom -Path $hkCfgPath -Content ($hkCfg | ConvertTo-Json -Depth 100)
+        Write-Host "Reset PrintScreen and Alt+PrintScreen hotkeys to use default after-capture tasks." -ForegroundColor Yellow
+    }
+
+    # 3. Restore Windows Snipping Tool Print Screen registry setting
+    if (Test-Path $regBak) {
+        $regState = Get-Content -Path $regBak -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($regState.Existed) {
+            Set-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'PrintScreenKeyForSnippingEnabled' -Value ([int]$regState.Value) -Type DWord -Force
+            Write-Host ("Restored PrintScreenKeyForSnippingEnabled = " + $regState.Value) -ForegroundColor Green
+        } else {
+            Remove-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'PrintScreenKeyForSnippingEnabled' -ErrorAction SilentlyContinue
+            Write-Host "Removed PrintScreenKeyForSnippingEnabled (restored Windows default)." -ForegroundColor Green
+        }
+        Remove-Item -Path $regBak -Force -ErrorAction SilentlyContinue
+    } else {
+        Remove-ItemProperty -Path 'HKCU:\Control Panel\Keyboard' -Name 'PrintScreenKeyForSnippingEnabled' -ErrorAction SilentlyContinue
+        Write-Host "Removed PrintScreenKeyForSnippingEnabled (restored Windows default)." -ForegroundColor Yellow
+    }
+
+    if ($wasRunning -and $shareXExe -and (Test-Path $shareXExe)) {
+        Start-Process -FilePath $shareXExe -ArgumentList '-silent' | Out-Null
+        Write-Host "Relaunched ShareX in background." -ForegroundColor Cyan
+    }
+
+    Write-Host ""
+    Write-Host "ShareX OCR workflow revert completed." -ForegroundColor Green
+} catch {
+    Write-Host ("Error: " + $_.Exception.Message) -ForegroundColor Red
+}
+Read-Host "Press Enter to close"
+'@
+        $tmp = "$env:TEMP\disable_sharex_ocr.ps1"
+        $psCode | Out-File -FilePath $tmp -Encoding UTF8
+        Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
+    }
+
     # ============================================================
     #  AI in PC
     # ============================================================
@@ -2648,6 +3102,13 @@ Read-Host "Press Enter to close"
             Description = "Run: Focus window on hover (100ms delay, raise to front on click only)  |  Revert: Restore default click-to-activate"
             On          = { Enable-HoverWindowActivation }
             Off         = { Disable-HoverWindowActivation }
+        },
+        @{
+            Name        = "ShareX OCR Workflows"
+            Category    = "System Tweaks"
+            Description = "Run: Install ShareX (if missing), set PrtScr (Copy+Save), Alt+PrtScr (Silent OCR), disable Snipping Tool PrtScr  |  Revert: Restore backups"
+            On          = { Enable-ShareXOCRWorkflow }
+            Off         = { Disable-ShareXOCRWorkflow }
         },
         @{
             Name        = "Dark / Light Theme"
