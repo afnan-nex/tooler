@@ -2119,7 +2119,6 @@ namespace ToolerTouchpadGestures
 
         const int SW_MAXIMIZE = 3;
         const int SW_MINIMIZE = 6;
-        const int SW_RESTORE = 9;
 
         [DllImport("user32.dll")]
         static extern IntPtr GetForegroundWindow();
@@ -2191,7 +2190,7 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  4-finger tap         -> Paste (Ctrl+V, or Ctrl+Shift+V in terminals)");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
                     Console.WriteLine("  3-finger swipe up    -> Maximize active window");
-                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe down  -> Minimize active window");
                     Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine();
                     Console.WriteLine("Options:");
@@ -2264,7 +2263,7 @@ namespace ToolerTouchpadGestures
                     Console.WriteLine("  4-finger tap         -> Paste  (" + (s_terminalAware ? "terminal-aware" : "Ctrl+V") + ")");
                     Console.WriteLine("  3-finger hold 300ms  -> Select All (Ctrl+A)");
                     Console.WriteLine("  3-finger swipe up    -> Maximize active window");
-                    Console.WriteLine("  3-finger swipe down  -> Restore (if maximized) / Minimize (if floating)");
+                    Console.WriteLine("  3-finger swipe down  -> Minimize active window");
                     Console.WriteLine("  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)");
                     Console.WriteLine("Press Ctrl+C to exit.");
                     Console.WriteLine();
@@ -2753,7 +2752,7 @@ namespace ToolerTouchpadGestures
                 }
             }
 
-            // Dedicated 3-finger hold (300ms -> Select All) & vertical swipe (max/restore/min);
+            // Dedicated 3-finger hold (300ms -> Select All) & vertical swipe (up=maximize, down=minimize);
             // horizontal swipe is handled natively by Windows (ThreeFingerLeft/Right = 1 -> Switch apps)
             if (fingerCount == 3 && s_maxFingers == 3 && !s_sawFive)
             {
@@ -2900,16 +2899,8 @@ namespace ToolerTouchpadGestures
             }
             else
             {
-                if (IsZoomed(fg))
-                {
-                    Log("GESTURE -> 3-finger SWIPE DOWN (maximized) => Restore / Floating");
-                    ShowWindowAsync(fg, SW_RESTORE);
-                }
-                else
-                {
-                    Log("GESTURE -> 3-finger SWIPE DOWN (floating) => Minimize");
-                    ShowWindowAsync(fg, SW_MINIMIZE);
-                }
+                Log("GESTURE -> 3-finger SWIPE DOWN => Minimize window");
+                ShowWindowAsync(fg, SW_MINIMIZE);
             }
         }
 
@@ -3011,7 +3002,7 @@ Write-Host "  3-finger tap         -> Copy (Ctrl+C / Ctrl+Shift+C in terminals)"
 Write-Host "  4-finger tap         -> Paste (Ctrl+V / Ctrl+Shift+V in terminals)" -ForegroundColor Cyan
 Write-Host "  3-finger hold 300ms  -> Select All (Ctrl+A)" -ForegroundColor Cyan
 Write-Host "  3-finger swipe up    -> Maximize active window" -ForegroundColor Cyan
-Write-Host "  3-finger swipe down  -> Restore (maximized) / Minimize (floating)" -ForegroundColor Cyan
+Write-Host "  3-finger swipe down  -> Minimize active window" -ForegroundColor Cyan
 Write-Host "  3-finger swipe L/R   -> Native Windows Switch apps (Alt+Tab)" -ForegroundColor Cyan
 Write-Host ""
 
@@ -4580,7 +4571,7 @@ Read-Host "Press Enter to close"
         @{
             Name        = "Touchpad Gestures"
             Category    = "System Tweaks"
-            Description = "Run: 3F tap=Copy, 4F tap=Paste, 3F hold 300ms=Select All, 3F swipe up/down=Max/Restore/Min, L/R=Switch apps  |  Revert: Restore defaults"
+            Description = "Run: 3F tap=Copy, 4F tap=Paste, 3F hold 300ms=Select All, 3F swipe up=Max, down=Min, L/R=Switch apps  |  Revert: Restore defaults"
             On          = { Enable-TouchpadGestures }
             Off         = { Disable-TouchpadGestures }
         },
