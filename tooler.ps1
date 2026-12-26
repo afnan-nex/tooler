@@ -3195,7 +3195,7 @@ Read-Host "Press Enter to close"
 
     function Install-Opencode {
         Start-Process cmd -WindowStyle Minimized -ArgumentList "/k",
-        "echo Installing Opencode... && npm i -g opencode-ai --verbose && echo. && echo Installation completed. Press any key to close this window. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+        "echo Installing Opencode... && npm install -g @opencode/cli --verbose && echo. && echo Installation completed. Press any key to close this window. && echo. && echo Press any key to exit . . . && pause >nul && exit"
     }
 
     function Install-Cursoride {
