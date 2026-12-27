@@ -1708,6 +1708,188 @@ Read-Host "Press Enter to close"
         Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
     }
 
+    function Invoke-ShareXSoundsTweak {
+        param([bool]$DisableSounds)
+        $mode = if ($DisableSounds) { 'Disable' } else { 'Restore' }
+        $psCode = @'
+$ErrorActionPreference = 'Stop'
+$mode = '__MODE__'
+
+Write-Host ("=== ShareX Notification Sounds (" + $mode + ") ===") -ForegroundColor Cyan
+
+function Find-ShareXExecutable {
+    $running = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($running -and $running.Path -and (Test-Path $running.Path)) {
+        return $running.Path
+    }
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'ShareX\ShareX.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'ShareX\ShareX.exe'),
+        (Join-Path $env:LOCALAPPDATA 'ShareX\ShareX.exe'),
+        (Join-Path $env:ProgramData 'chocolatey\lib\sharex\tools\ShareX.exe'),
+        (Join-Path $env:USERPROFILE 'scoop\apps\sharex\current\ShareX.exe')
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
+    $uninstallRoots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($root in $uninstallRoots) {
+        $entry = Get-ItemProperty -Path $root -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'ShareX*' -and $_.InstallLocation } |
+            Select-Object -First 1
+        if ($entry) {
+            $exe = Join-Path $entry.InstallLocation 'ShareX.exe'
+            if (Test-Path $exe) { return $exe }
+        }
+    }
+    return $null
+}
+
+function Find-ShareXConfigDir {
+    param([string]$ShareXExe)
+    $defaultDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'ShareX'
+    if ($ShareXExe -and (Test-Path $ShareXExe)) {
+        $exeDir = Split-Path $ShareXExe -Parent
+        $personalCfg = Join-Path $exeDir 'PersonalPath.cfg'
+        if (Test-Path $personalCfg) {
+            $custom = (Get-Content -Path $personalCfg -Raw -ErrorAction SilentlyContinue)
+            if (-not [string]::IsNullOrWhiteSpace($custom)) {
+                $custom = $custom.Trim()
+                if (-not [System.IO.Path]::IsPathRooted($custom)) { $custom = Join-Path $exeDir $custom }
+                if (Test-Path $custom) { return $custom }
+            }
+        }
+        $portableSub = Join-Path $exeDir 'ShareX'
+        if (Test-Path (Join-Path $portableSub 'ApplicationConfig.json')) {
+            return $portableSub
+        }
+        if (Test-Path (Join-Path $exeDir 'ApplicationConfig.json')) {
+            return $exeDir
+        }
+    }
+    return $defaultDir
+}
+
+function Stop-ShareXProcess {
+    $procs = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if (-not $procs) { return $false }
+    Write-Host "Closing running ShareX instance(s) so configs are not overwritten..." -ForegroundColor Yellow
+    foreach ($p in $procs) {
+        try {
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() }
+        } catch {}
+    }
+    $deadline = (Get-Date).AddSeconds(4)
+    while ((Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 250
+    }
+    $remaining = Get-Process -Name 'ShareX' -ErrorAction SilentlyContinue
+    if ($remaining) {
+        $remaining | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+    }
+    return $true
+}
+
+function Write-Utf8NoBom {
+    param([string]$Path, [string]$Content)
+    [System.IO.File]::WriteAllText($Path, $Content, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+try {
+    $shareXExe  = Find-ShareXExecutable
+    $configDir  = Find-ShareXConfigDir -ShareXExe $shareXExe
+    $appCfgPath = Join-Path $configDir 'ApplicationConfig.json'
+    $backupDir  = Join-Path $configDir 'Backup'
+    $soundBak   = Join-Path $backupDir 'ShareXSounds.tooler-bak.json'
+
+    if (-not (Test-Path $appCfgPath)) {
+        throw ("ShareX ApplicationConfig.json not found at: " + $appCfgPath + ". Launch ShareX once first or run the ShareX OCR Workflows tweak.")
+    }
+
+    $wasRunning = Stop-ShareXProcess
+
+    $soundKeys = @('PlaySoundAfterCapture', 'PlaySoundAfterUpload', 'PlaySoundAfterAction')
+    $appCfg = Get-Content -Path $appCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+
+    if (-not $appCfg.PSObject.Properties['DefaultTaskSettings'] -or $null -eq $appCfg.DefaultTaskSettings) {
+        $appCfg | Add-Member -NotePropertyName 'DefaultTaskSettings' -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    if (-not $appCfg.DefaultTaskSettings.PSObject.Properties['GeneralSettings'] -or $null -eq $appCfg.DefaultTaskSettings.GeneralSettings) {
+        $appCfg.DefaultTaskSettings | Add-Member -NotePropertyName 'GeneralSettings' -NotePropertyValue ([PSCustomObject]@{}) -Force
+    }
+    $gs = $appCfg.DefaultTaskSettings.GeneralSettings
+
+    if ($mode -eq 'Disable') {
+        if (-not (Test-Path $backupDir)) {
+            New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+        }
+        if (-not (Test-Path $soundBak)) {
+            $bak = @{}
+            foreach ($k in $soundKeys) {
+                $prop = $gs.PSObject.Properties[$k]
+                $bak[$k] = @{
+                    Existed = ($null -ne $prop)
+                    Value   = if ($null -ne $prop) { [bool]$prop.Value } else { $true }
+                }
+            }
+            Write-Utf8NoBom -Path $soundBak -Content ($bak | ConvertTo-Json -Depth 4)
+        }
+
+        foreach ($k in $soundKeys) {
+            $gs | Add-Member -NotePropertyName $k -NotePropertyValue $false -Force
+        }
+        Write-Utf8NoBom -Path $appCfgPath -Content ($appCfg | ConvertTo-Json -Depth 100)
+        Write-Host "Disabled all ShareX notification sounds:" -ForegroundColor Green
+        Write-Host "  - PlaySoundAfterCapture (after capture is made)   = false" -ForegroundColor Cyan
+        Write-Host "  - PlaySoundAfterUpload  (after task is completed) = false" -ForegroundColor Cyan
+        Write-Host "  - PlaySoundAfterAction  (after action completed)  = false" -ForegroundColor Cyan
+    } else {
+        if (Test-Path $soundBak) {
+            $bak = Get-Content -Path $soundBak -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($k in $soundKeys) {
+                $entry = $bak.PSObject.Properties[$k]
+                $val = if ($null -ne $entry) { [bool]$entry.Value.Value } else { $true }
+                $gs | Add-Member -NotePropertyName $k -NotePropertyValue $val -Force
+            }
+            Remove-Item -Path $soundBak -Force -ErrorAction SilentlyContinue
+            Write-Host "Restored original ShareX notification sound settings from backup." -ForegroundColor Green
+        } else {
+            foreach ($k in $soundKeys) {
+                $gs | Add-Member -NotePropertyName $k -NotePropertyValue $true -Force
+            }
+            Write-Host "Enabled ShareX notification sounds (no backup found; set all to true)." -ForegroundColor Yellow
+        }
+        Write-Utf8NoBom -Path $appCfgPath -Content ($appCfg | ConvertTo-Json -Depth 100)
+    }
+
+    if ($wasRunning -and $shareXExe -and (Test-Path $shareXExe)) {
+        Start-Process -FilePath $shareXExe -ArgumentList '-silent' | Out-Null
+        Write-Host "Relaunched ShareX in background." -ForegroundColor Cyan
+    }
+} catch {
+    Write-Host ("Error: " + $_.Exception.Message) -ForegroundColor Red
+}
+Read-Host "Press Enter to close"
+'@
+        $psCode = $psCode.Replace('__MODE__', $mode)
+        $tmp = "$env:TEMP\sharex_sounds_$mode.ps1"
+        $psCode | Out-File -FilePath $tmp -Encoding UTF8
+        Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
+    }
+
+    function Disable-ShareXSounds {
+        Invoke-ShareXSoundsTweak -DisableSounds $true
+    }
+
+    function Enable-ShareXSounds {
+        Invoke-ShareXSoundsTweak -DisableSounds $false
+    }
+
     function Restart-WindowsExplorer {
         $psCode = @'
 Write-Host "Restarting Windows Explorer (explorer.exe)..." -ForegroundColor Cyan
@@ -4567,6 +4749,13 @@ Read-Host "Press Enter to close"
             Description = "Run: Install ShareX (if missing), set PrtScr (Copy+Save), Alt+PrtScr (Silent OCR), disable Snipping Tool PrtScr  |  Revert: Restore backups"
             On          = { Enable-ShareXOCRWorkflow }
             Off         = { Disable-ShareXOCRWorkflow }
+        },
+        @{
+            Name        = "ShareX Disable Sounds"
+            Category    = "System Tweaks"
+            Description = "Run: Turn off ShareX capture, task completed, and action completed sounds  |  Revert: Restore previous sound settings"
+            On          = { Disable-ShareXSounds }
+            Off         = { Enable-ShareXSounds }
         },
         @{
             Name        = "Touchpad Gestures"
