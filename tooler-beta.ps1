@@ -1890,6 +1890,93 @@ Read-Host "Press Enter to close"
         Invoke-ShareXSoundsTweak -DisableSounds $false
     }
 
+    function Enable-TaskbarDragDrop {
+        $psCode = @'
+$ErrorActionPreference = 'Stop'
+$regPath    = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+$backupDir  = Join-Path $env:ProgramData 'tooler'
+$backupPath = Join-Path $backupDir 'taskbar-dragdrop-backup.json'
+$keys       = @('EnableLUA', 'FilterAdministratorToken', 'ConsentPromptBehaviorAdmin', 'PromptOnSecureDesktop')
+
+Write-Host "=== Fixing Taskbar Drag & Drop (Windows 11) ===" -ForegroundColor Cyan
+try {
+    if (-not (Test-Path $backupDir)) {
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    }
+    if (-not (Test-Path $backupPath)) {
+        $bak = @{}
+        foreach ($k in $keys) {
+            $prop = Get-ItemProperty -Path $regPath -Name $k -ErrorAction SilentlyContinue
+            $bak[$k] = @{
+                Existed = ($null -ne $prop)
+                Value   = if ($null -ne $prop) { [int]$prop.$k } else { $null }
+            }
+        }
+        [System.IO.File]::WriteAllText($backupPath, ($bak | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    # EnableLUA=1 + FilterAdministratorToken=1 fixes taskbar drag & drop / shell share targets.
+    # Keeping ConsentPromptBehaviorAdmin=0 & PromptOnSecureDesktop=0 preserves silent admin elevation (no UAC popups).
+    Set-ItemProperty -Path $regPath -Name 'EnableLUA' -Value 1 -Type DWord -Force
+    Set-ItemProperty -Path $regPath -Name 'FilterAdministratorToken' -Value 1 -Type DWord -Force
+    Set-ItemProperty -Path $regPath -Name 'ConsentPromptBehaviorAdmin' -Value 0 -Type DWord -Force
+    Set-ItemProperty -Path $regPath -Name 'PromptOnSecureDesktop' -Value 0 -Type DWord -Force
+
+    Write-Host "Applied:" -ForegroundColor Green
+    Write-Host "  - EnableLUA                  = 1 (fixes drag-and-drop to taskbar icons)" -ForegroundColor Cyan
+    Write-Host "  - FilterAdministratorToken   = 1" -ForegroundColor Cyan
+    Write-Host "  - ConsentPromptBehaviorAdmin = 0 (silent elevation, no UAC popups)" -ForegroundColor Cyan
+    Write-Host "  - PromptOnSecureDesktop      = 0" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "IMPORTANT: Restart your PC for this change to take effect." -ForegroundColor Yellow
+} catch {
+    Write-Host ("Error: " + $_.Exception.Message) -ForegroundColor Red
+}
+Read-Host "Press Enter to close"
+'@
+        $tmp = "$env:TEMP\enable_taskbar_dragdrop.ps1"
+        $psCode | Out-File -FilePath $tmp -Encoding UTF8
+        Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
+    }
+
+    function Disable-TaskbarDragDrop {
+        $psCode = @'
+$ErrorActionPreference = 'Stop'
+$regPath    = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+$backupPath = Join-Path (Join-Path $env:ProgramData 'tooler') 'taskbar-dragdrop-backup.json'
+$keys       = @('EnableLUA', 'FilterAdministratorToken', 'ConsentPromptBehaviorAdmin', 'PromptOnSecureDesktop')
+
+Write-Host "=== Reverting Taskbar Drag & Drop UAC Policy ===" -ForegroundColor Cyan
+try {
+    if (Test-Path $backupPath) {
+        $bak = Get-Content -Path $backupPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($k in $keys) {
+            $entry = $bak.PSObject.Properties[$k]
+            if ($null -ne $entry -and $entry.Value.Existed) {
+                Set-ItemProperty -Path $regPath -Name $k -Value ([int]$entry.Value.Value) -Type DWord -Force
+            } else {
+                Remove-ItemProperty -Path $regPath -Name $k -ErrorAction SilentlyContinue
+            }
+        }
+        Remove-Item -Path $backupPath -Force -ErrorAction SilentlyContinue
+        Write-Host "Restored original UAC / taskbar drag-and-drop policy values from backup." -ForegroundColor Green
+    } else {
+        Set-ItemProperty -Path $regPath -Name 'EnableLUA' -Value 0 -Type DWord -Force
+        Remove-ItemProperty -Path $regPath -Name 'FilterAdministratorToken' -ErrorAction SilentlyContinue
+        Write-Host "No backup found; reverted EnableLUA=0 and removed FilterAdministratorToken." -ForegroundColor Yellow
+    }
+    Write-Host ""
+    Write-Host "IMPORTANT: Restart your PC for this change to take effect." -ForegroundColor Yellow
+} catch {
+    Write-Host ("Error: " + $_.Exception.Message) -ForegroundColor Red
+}
+Read-Host "Press Enter to close"
+'@
+        $tmp = "$env:TEMP\disable_taskbar_dragdrop.ps1"
+        $psCode | Out-File -FilePath $tmp -Encoding UTF8
+        Start-Process powershell -WindowStyle Minimized -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
+    }
+
     function Restart-WindowsExplorer {
         $psCode = @'
 Write-Host "Restarting Windows Explorer (explorer.exe)..." -ForegroundColor Cyan
@@ -4763,6 +4850,13 @@ Read-Host "Press Enter to close"
             Description = "Run: 3F tap=Copy, 4F tap=Paste, 3F hold 300ms=Select All, 3F swipe up=Max, down=Min, L/R=Switch apps  |  Revert: Restore defaults"
             On          = { Enable-TouchpadGestures }
             Off         = { Disable-TouchpadGestures }
+        },
+        @{
+            Name        = "Fix Taskbar Drag & Drop"
+            Category    = "System Tweaks"
+            Description = "Run: Set EnableLUA=1 & FilterAdministratorToken=1 with silent elevation (no UAC popups; reboot required)  |  Revert: Restore backup"
+            On          = { Enable-TaskbarDragDrop }
+            Off         = { Disable-TaskbarDragDrop }
         },
         @{
             Name        = "Dark / Light Theme"
