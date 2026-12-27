@@ -18,7 +18,7 @@ Get-Process -Name 'TouchpadGestures' -ErrorAction SilentlyContinue | Stop-Proces
 Start-Sleep -Milliseconds 200
 
 Write-Host "Compiling TouchpadGestures.cs -> TouchpadGestures.exe..." -ForegroundColor Cyan
-& $csc /nologo /optimize+ /platform:anycpu /target:exe /out:"$out" "$src"
+& $csc /nologo /optimize+ /platform:anycpu /target:winexe /out:"$out" "$src"
 if ($LASTEXITCODE -ne 0) {
     throw "Compilation failed with exit code $LASTEXITCODE"
 }

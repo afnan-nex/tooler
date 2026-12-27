@@ -2435,6 +2435,20 @@ namespace ToolerTouchpadGestures
         [DllImport("kernel32.dll")]
         static extern ulong GetTickCount64();
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool AttachConsole(int dwProcessId);
+
+        const int ATTACH_PARENT_PROCESS = -1;
+
+        static void AttachParentConsoleIfRequested()
+        {
+            try
+            {
+                AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+            catch { }
+        }
+
         static long NowMs()
         {
             return (long)GetTickCount64();
@@ -2446,6 +2460,19 @@ namespace ToolerTouchpadGestures
         [STAThread]
         static int Main(string[] args)
         {
+            bool wantsConsole = false;
+            foreach (string arg in args)
+            {
+                if (arg.Equals("--debug", StringComparison.OrdinalIgnoreCase) || arg.Equals("-d", StringComparison.OrdinalIgnoreCase) ||
+                    arg.Equals("--help", StringComparison.OrdinalIgnoreCase) || arg.Equals("-h", StringComparison.OrdinalIgnoreCase))
+                {
+                    wantsConsole = true;
+                    break;
+                }
+            }
+            if (wantsConsole)
+                AttachParentConsoleIfRequested();
+
             foreach (string arg in args)
             {
                 if (arg.Equals("--debug", StringComparison.OrdinalIgnoreCase) || arg.Equals("-d", StringComparison.OrdinalIgnoreCase))
@@ -3290,7 +3317,7 @@ try {
     Start-Sleep -Milliseconds 200
 
     Write-Host "Compiling TouchpadGestures.exe..." -ForegroundColor Cyan
-    & $csc /nologo /optimize+ /platform:anycpu /target:exe /out:"$exe" "$src"
+    & $csc /nologo /optimize+ /platform:anycpu /target:winexe /out:"$exe" "$src"
     if ($LASTEXITCODE -ne 0) {
         throw "Compilation failed with exit code $LASTEXITCODE"
     }
