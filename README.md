@@ -1,11 +1,23 @@
 # **Tooler**
 
-A modern Windows WPF GUI application wrapper for `tooler.ps1` to quickly install developer tools, productivity apps, system utilities, and run optimization/automation scripts. It simplifies the setup of essential environments and configurations on Windows systems.
+An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool installer to quickly install developer tools, productivity apps, system utilities, and run optimization/automation scripts.
+
+Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-v3.0.5-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.0.5">
+  <a href="https://github.com/afnan-nex/tooler/releases/latest">
+    <img src="https://img.shields.io/badge/Download-tooler.exe_(339_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
+  </a>
+  <a href="https://github.com/afnan-nex/tooler/releases/latest">
+    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(253_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
+  </a>
+</p>
 
 ## Quick Start
 
 ### 🚀 Instant Run (PowerShell)
-Run directly without installing:
+Downloads and launches `tooler.exe` (~339 KB):
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ```
@@ -13,126 +25,89 @@ irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ### 💻 Install `tooler.exe` to PATH & Desktop (Recommended)
 
 #### Option 1: One-Liner Installer (PowerShell)
-Installs `tooler.exe` locally, adds it to your system `PATH`, and creates Desktop and Start Menu shortcuts:
+Downloads and runs `tooler-setup.exe` (~253 KB), adds `tooler` to your `PATH`, and creates Desktop & Start Menu shortcuts:
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex
 ```
 
-#### Option 2: Download `tooler.exe`
-Download and launch the standalone executable:
-
-<p align="center">
-  <img src="https://img.shields.io/badge/version-v2.3.1-blue.svg?style=for-the-badge" alt="Version 2.3.1">
-  <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/cs-binary/tooler.exe">
-    <img src="https://img.shields.io/badge/Download-tooler.exe-blue?style=for-the-badge&logo=windows" alt="Download tooler.exe">
-  </a>
-</p>
+#### Option 2: Direct Download
+Download from the [**Latest Release**](https://github.com/afnan-nex/tooler/releases/latest) or [`rust-binary/`](rust-binary/):
+- **`tooler.exe`** (~339 KB) — Standalone native Windows GUI.
+- **`tooler-setup.exe`** (~253 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
 
 ---
 
 ## ⚡ CLI Usage
 
-Once installed, simply type **`tooler`** in any Command Prompt, PowerShell window, or the Windows Run dialog (`Win + R`):
+Once installed, type **`tooler`** in any Command Prompt, PowerShell window, or Windows Run dialog (`Win + R`):
 
 ```cmd
-tooler             Launch local Tooler GUI (instant & offline)
-tooler --update    Download and update to the latest script from GitHub
-tooler --beta      Launch Tooler Beta GUI
+tooler             Launch native Rust Tooler GUI
+tooler --setup     Launch tooler-setup.exe installer
+tooler --update    Download latest tooler.ps1 helper from GitHub
+tooler --beta      Launch Tooler in Beta mode
 tooler --version   Show version number
 tooler --help      Show help and usage options
 ```
 
-<details>
-  <summary>Other launch commands</summary>
-
-## **Run in CMD**
+Installer flags (`tooler-setup.exe`):
 ```cmd
-curl -L -o "%TEMP%\tooler.ps1" https://raw.githubusercontent.com/afnan-nex/tooler/main/tooler.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\tooler.ps1"
+tooler-setup              Install for current user (%LOCALAPPDATA%\Tooler)
+tooler-setup --system     Install system-wide (%ProgramData%\tooler, needs Admin)
+tooler-setup --no-launch  Install without launching tooler.exe afterwards
+tooler-setup --uninstall  Remove installed files, shortcuts, and PATH entry
+tooler-setup --version    Show version number
+tooler-setup --help       Show help and usage options
 ```
-
-## **Run in CMD (Beta)**
-```cmd
-curl -L -o "%TEMP%\tooler-beta.ps1" https://raw.githubusercontent.com/afnan-nex/tooler/main/tooler-beta.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\tooler-beta.ps1"
-```
-
-## **Run Beta in PowerShell**
-```powershell
-$Beta = $true; irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
-```
-
-## **Curl Command**
-```cmd
-curl -o tooler.cmd https://raw.githubusercontent.com/afnan-nex/tooler/main/Other/tooler.cmd && tooler.cmd
-```
-
-## **Run in PowerShell or CMD 🖥️**
-```ps1
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://raw.githubusercontent.com/afnan-nex/tooler/main/Other/tooler.cmd?$(Get-Date -Format yyyyMMddHHmmss)' -OutFile tooler.cmd; Start-Process tooler.cmd"
-```
-
-## **To Run Strictly in Powershell**
-```ps1
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/afnan-nex/tooler/main/Other/tooler.cmd?$(Get-Date -Format yyyyMMddHHmmss)" -OutFile "$env:TEMP\tooler.cmd";
-Start-Process "$env:TEMP\tooler.cmd" -Verb RunAs
-```
-</details>
 
 ---
 
 ## **Features**
 
-*   **Modern WPF XAML GUI**: A clean, hardware-accelerated dark theme dashboard that renders all categories in responsive columns.
-*   **Instant Search Filtering**: Type in the search box to filter categories and applications instantly. Pressing **Enter** when a single match is displayed will launch it immediately, automatically highlighting the search box for your next query.
-*   **Intuitive Keyboard Navigation**:
-    *   **Arrow Keys**: Move focus between buttons/columns. Navigating Left/Right matches the closest vertical button in the next column rather than resetting to the top of the list.
-    *   **Spacebar**: Toggles the checkbox next to the focused tool to queue/select it for a batch run.
-    *   **Enter**: Executes all checked items simultaneously in the background (Run Selected) and unselects/clears all checkboxes when finished.
-*   **Distinct Taskbar Branding**: Uses Win32 API overrides to separate the application process group from standard PowerShell windows, displaying the custom app icon natively on the Windows taskbar.
-*   **Non-Blocking Executions**: Individual scripts run in dedicated background sessions, allowing the main GUI to remain fully responsive.
+*   **Ultra-Lightweight Native Rust (`~339 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
+*   **Modern Dark Slate & Gold Theme**: Crisp `#FCCA12` gold accent on `#45505B` slate surfaces with native Windows dark title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`), Per-Monitor DPI v2 sharp `Segoe UI` ClearType text, and embedded `Tooler.ico`.
+*   **Three Organized Tabs**:
+    *   **Apps**: 5-column dashboard for Essentials, Recommended Tools, Other Apps, Run Scripts, AI in PC, System Tools, Productivity Apps, and Win Tools.
+    *   **Dev**: IDEs, CLI Agents, Automation, Languages, TUI tools, and Mobile/Other Dev.
+    *   **Tweaks**: System Tweaks, Maintenance, PowerShell Tweaks (with **`[Revert]` `[Run]`** buttons), and Windows Settings / Control Panel shortcuts.
+*   **Dual Package Manager Switcher**: Switch between **Chocolatey** and **Winget** with a single click, plus an update-all button.
+*   **Live RAM HUD & System Overview**: Click the live RAM pill in the header to inspect OS, CPU, memory, drive, user role, and uptime.
+*   **Instant Search & Batch Queue**: Filter items live as you type, check multiple boxes (solid `#FCCA12` filled selection indicators) and click **Run selected** (or press **Enter**), or click any tool button to launch it immediately.
+*   **Smooth Dark Scrollbar**: Custom double-buffered dark-theme draggable scrollbar with smooth 60 FPS mouse-wheel scrolling (0% idle CPU).
+*   **Reliable Process Launching**: Spawns `cmd.exe /k` directly via `raw_arg` + `CREATE_NEW_CONSOLE` and opens URLs/CPL/MSC items via native Win32 `ShellExecuteW` without quote escaping bugs.
 
 ---
 
-## **Categorized Tools & Scripts**
+## **Project Structure**
 
-### 1. **Essential & Package Managers**
-*   Chocolatey, Scoop, Node.js LTS, pnpm, Yarn, Bun, Go, Deno.
+| Path | Status | Description |
+| --- | --- | --- |
+| [`rust-tooler/`](rust-tooler/) | **Active** | Pure Win32 Rust source code |
+| [`rust-binary/`](rust-binary/) | **Active** | Prebuilt `tooler.exe` and `tooler-setup.exe` |
+| [`run.ps1`](run.ps1) / [`install.ps1`](install.ps1) | **Active** | One-liner PowerShell wrappers for the Rust binaries |
+| [`CHANGELOG.md`](CHANGELOG.md) | **Active** | Release history (Keep a Changelog + SemVer) |
+| [`AGENT.md`](AGENT.md) | **Active** | Repository architecture & contributor guide |
+| [`previous-ps1-scripts/`](previous-ps1-scripts/) | Archived | Legacy PowerShell scripts (`tooler.ps1`, `tooler-beta.ps1`, `tools-installer.ps1`) |
+| [`cs-binary/`](cs-binary/) | Deprecated | Legacy C# launcher (development stopped; moved to Rust) |
+| [`cpp-binary/`](cpp-binary/) | Legacy | Legacy C++ launcher & `Tooler.ico` asset |
 
-### 2. **PowerShell & Tweaks**
-*   See execution policy, Unrestrict PowerShell execution policies.
+---
 
-### 3. **Run Scripts & Optimizations**
-*   Chris Titus Tool, Mass Grave (Windows Activation), Win11 Debloat, WinScript, Coporton, IDM Fixer, Sparkle, GHGrab, Tooler Setup, VPN, Tor Link, Tork, YTDLP Frontend, Yoinks.
+## **Build from Source**
 
-### 4. **AI Assistants & Tools**
-*   Agy, Antigravity Manager, Opencode, Cursor IDE, Google Desktop App, LLM-Checker, LLMFit, Ollama, Claude Code, Claude Code Router, Codebuff, Omniroute.
-
-### 5. **System Tools & Runtimes**
-*   Winget, Everything Search, CMD Color 0a, RustDesk, HiBit Uninstaller, Superfile, Alacritty, Scrcpy GUI, Cursor / Elegant repository, VC++ Runtimes, DirectX Runtime.
-
-### 6. **Control Panel Access**
-*   Classic Control Panel, Devices and Printers, Task Manager, Device Manager, Disk Management, System Properties, System Config (MSConfig), Power Options.
-
-### 7. **Productivity Apps**
-*   Office 365, Google Chrome, Zen Browser, OBS Studio, LocalSend, Notepad++, ShareX, qBittorrent.
-
-### 8. **Diagnostics & Data Recovery**
-*   TestDisk, FreeRecover, Kickass Undelete, CPU-Z, HWiNFO, GPU-Z, CrystalDiskInfo, CrystalDiskMark, DriverStore Explorer, Ventoy, Rufus, AnyBurn, Git Cloner, Downly, Monkeytype TUI.
+With Rust (`cargo`) installed:
+```powershell
+Set-Location rust-tooler
+cargo build --release
+```
+Compiled executables are written to `rust-tooler/target/release/`.
 
 ---
 
 ## **Prerequisites**
 
-*   Windows 10 / 11.
-*   Administrative privileges (STA mode runspace).
-*   Internet connection to download packages.
-
-## **Usage**
-
-1. Run the script using the recommended commands above.
-2. Select tools by checking the boxes next to them.
-3. Click **Run selected** (or press **Enter**) to run the batch installer.
-4. Or, click any button (or focus and press a standard click trigger) to execute it immediately.
+*   Windows 10 / 11 (x64).
+*   Internet connection to download packages when installing tools.
 
 ## **License**
 
@@ -148,7 +123,7 @@ Instagram: [@afnan-nex](https://instagram.com/afnan-nex).
 
 ## **Disclaimer**
 
-This script downloads and executes third-party tools and scripts. Use at your own risk. The author is not responsible for any damages or issues caused by the use of this script.
+This tool downloads and executes third-party tools and scripts. Use at your own risk. The author is not responsible for any damages or issues caused by the use of this tool.
 
 ---
 *"Once you get addicted to winning, no chance you would lose. Work 24/7 and when you start see yourself going up, you would see that the before was boring. The first time win is difficult; once you won you would see that it is not that difficult, you have done it before."*
