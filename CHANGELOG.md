@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.4] - 2026-12-30
+
+### Fixed
+
+- Exclude `arm64`, `aarch64`, `arm`, `x86`, `ia32`, and `32-bit` assets in `Action::GitHubRelease` and strictly prioritize `x64` / `amd64` / `x86_64` / `win64` Windows installers first (fixes Craft Launcher, Rusty Files, Sanderling Browser, and Hermes GUI downloading ARM64 builds).
+
 ## [3.6.3] - 2026-12-30
 
 ### Changed
