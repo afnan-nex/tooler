@@ -45,8 +45,10 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.2.0";
+const VERSION: &str = "v3.2.1";
+const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const WM_UPDATE_FOUND: u32 = 0x8001; // WM_APP + 1
 const WM_SEARCH_ENTER: u32 = 0x8002; // WM_APP + 2
 const HEADER_H: i32 = 64;
@@ -179,13 +181,63 @@ fn parse_semver(v: &str) -> (u32, u32, u32) {
 }
 
 fn fetch_latest_yml() -> Option<(String, String)> {
+    use std::os::windows::process::CommandExt;
+
+    // 1. Primary: GitHub Releases API (instant, never CDN-cached for 5 minutes)
+    if let Ok(out) = Command::new("curl.exe")
+        .args([
+            "-L",
+            "-f",
+            "-s",
+            "-H",
+            "User-Agent: Tooler",
+            "-H",
+            "Cache-Control: no-cache",
+            "--max-time",
+            "10",
+            LATEST_API_URL,
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        if out.status.success() {
+            let json = String::from_utf8_lossy(&out.stdout);
+            if let Some(pos) = json.find("\"tag_name\"") {
+                let rest = &json[pos + 10..];
+                if let Some(q1) = rest.find('"') {
+                    let after_q1 = &rest[q1 + 1..];
+                    if let Some(q2) = after_q1.find('"') {
+                        let tag = after_q1[..q2].trim().trim_start_matches('v').to_string();
+                        if !tag.is_empty() {
+                            let url = format!(
+                                "https://github.com/afnan-nex/tooler/releases/download/v{tag}/tooler.exe"
+                            );
+                            return Some((tag, url));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: raw latest.yml manifest
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let url = format!("{LATEST_YML_URL}?v={ts}");
     let out = Command::new("curl.exe")
-        .args(["-L", "-f", "-s", "--max-time", "10", &url])
+        .args([
+            "-L",
+            "-f",
+            "-s",
+            "-H",
+            "Cache-Control: no-cache",
+            "--max-time",
+            "10",
+            &url,
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
     if !out.status.success() {
@@ -193,7 +245,9 @@ fn fetch_latest_yml() -> Option<(String, String)> {
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let mut ver = None;
-    let mut tooler_url = String::from("https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe");
+    let mut tooler_url = String::from(
+        "https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe",
+    );
     for line in text.lines() {
         let t = line.trim();
         if let Some(rest) = t.strip_prefix("version:") {

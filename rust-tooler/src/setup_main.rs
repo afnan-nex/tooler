@@ -6,12 +6,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-const VERSION: &str = "v3.2.0";
+const VERSION: &str = "v3.2.1";
 const EXE_NAME: &str = "tooler.exe";
 const SETUP_NAME: &str = "tooler-setup.exe";
 const ICON_NAME: &str = "Tooler.ico";
 const PS1_NAME: &str = "tooler.ps1";
 const GITHUB_RAW_BASE: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main";
+const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 
 fn cache_bust() -> u64 {
@@ -46,6 +47,49 @@ fn parse_latest_yml(yml: &str) -> (Option<String>, Option<String>) {
         }
     }
     (version, tooler_url)
+}
+
+fn fetch_latest_release() -> (Option<String>, Option<String>) {
+    // 1. Primary: GitHub Releases API (instant, uncached)
+    if let Ok(out) = Command::new("curl.exe")
+        .args([
+            "-L",
+            "-f",
+            "-s",
+            "-H",
+            "User-Agent: Tooler",
+            "-H",
+            "Cache-Control: no-cache",
+            "--max-time",
+            "10",
+            LATEST_API_URL,
+        ])
+        .output()
+    {
+        if out.status.success() {
+            let json = String::from_utf8_lossy(&out.stdout);
+            if let Some(pos) = json.find("\"tag_name\"") {
+                let rest = &json[pos + 10..];
+                if let Some(q1) = rest.find('"') {
+                    let after_q1 = &rest[q1 + 1..];
+                    if let Some(q2) = after_q1.find('"') {
+                        let tag = after_q1[..q2].trim().trim_start_matches('v').to_string();
+                        if !tag.is_empty() {
+                            let url = format!(
+                                "https://github.com/afnan-nex/tooler/releases/download/v{tag}/{EXE_NAME}"
+                            );
+                            return (Some(tag), Some(url));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 2. Fallback: raw latest.yml
+    match fetch_text(LATEST_YML_URL) {
+        Some(yml) => parse_latest_yml(&yml),
+        None => (None, None),
+    }
 }
 
 fn broadcast_env_change() {
@@ -286,13 +330,10 @@ fn run_install(system: bool, no_launch: bool, force_update: bool) -> i32 {
     // Stop any running tooler.exe so we can overwrite it cleanly
     stop_running_tooler();
 
-    // Check latest.yml on GitHub
-    let (remote_ver, remote_tooler_url) = match fetch_text(LATEST_YML_URL) {
-        Some(yml) => parse_latest_yml(&yml),
-        None => (None, None),
-    };
+    // Check GitHub Releases API (instant, uncached), fallback to latest.yml
+    let (remote_ver, remote_tooler_url) = fetch_latest_release();
     if let Some(ref rv) = remote_ver {
-        println!(">>> Latest version from latest.yml: v{rv}\n");
+        println!(">>> Latest version on GitHub: v{rv}\n");
     }
 
     let download_url = remote_tooler_url
