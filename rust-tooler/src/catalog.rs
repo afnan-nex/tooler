@@ -107,7 +107,7 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "Vlc", action: Action::Package { choco: "vlc.install", winget: "VideoLAN.VLC" } },
                 ToolItem { name: "MPC HC", action: Action::Package { choco: "mpc-hc-clsid2", winget: "clsid2.mpc-hc" } },
                 ToolItem {
-                    name: "Craft Launcher",
+                    name: "ArtCraft Launcher",
                     action: Action::GitHubRelease {
                         repo: "storytold/craft-launcher",
                         filename: "install_craft_launcher.ps1",
