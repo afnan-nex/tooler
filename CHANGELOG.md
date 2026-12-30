@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.0] - 2026-12-30
+
+### Changed
+
+- Enlarge per-tool checkboxes to full button height (`24×24` square) flush against the button with zero gap.
+- Replace the header `Select All` checkbox and text with a crisp antialiased WhatsApp-style double-tick icon button (`✓✓`, slate when unselected, `#FCCA12` gold when active).
+
 ## [3.5.0] - 2026-12-30
 
 ### Changed

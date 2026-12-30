@@ -44,7 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.5.0";
+const VERSION: &str = "v3.6.0";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -439,6 +439,51 @@ fn draw_update_arrow(
                     } else {
                         bg_color
                     };
+                    cr += (col & 0xFF) as f32;
+                    cg += ((col >> 8) & 0xFF) as f32;
+                    cb += ((col >> 16) & 0xFF) as f32;
+                }
+            }
+            let out = ((cr / 16.0).round() as u32)
+                | (((cg / 16.0).round() as u32) << 8)
+                | (((cb / 16.0).round() as u32) << 16);
+            unsafe {
+                windows_sys::Win32::Graphics::Gdi::SetPixelV(hdc, r.left + px, r.top + py, out);
+            }
+        }
+    }
+}
+
+/// Draws a crisp antialiased WhatsApp-style double tick (`✓✓`) using 4×4 supersampled SDF segments.
+fn draw_double_tick(
+    hdc: HDC,
+    r: &RECT,
+    bg_color: COLORREF,
+    tick_color: COLORREF,
+) {
+    let w = (r.right - r.left).max(1);
+    let h = (r.bottom - r.top).max(1);
+    let cx = w as f32 * 0.5;
+    let cy = h as f32 * 0.5;
+    let scale = (h as f32) * 0.5;
+
+    for py in 0..h {
+        for px in 0..w {
+            let mut cr = 0.0f32;
+            let mut cg = 0.0f32;
+            let mut cb = 0.0f32;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let fx = (px as f32 + (sx as f32 + 0.5) * 0.25 - cx) / scale;
+                    let fy = (py as f32 + (sy as f32 + 0.5) * 0.25 - cy) / scale;
+                    // First checkmark (slightly left)
+                    let d1a = sd_segment(fx, fy, -0.78, 0.04, -0.44, 0.40);
+                    let d1b = sd_segment(fx, fy, -0.44, 0.40, 0.24, -0.38);
+                    // Second checkmark (shifted right, WhatsApp style)
+                    let d2a = sd_segment(fx, fy, -0.22, 0.04, 0.12, 0.40);
+                    let d2b = sd_segment(fx, fy, 0.12, 0.40, 0.80, -0.38);
+                    let d = d1a.min(d1b).min(d2a).min(d2b);
+                    let col = if d <= 0.105 { tick_color } else { bg_color };
                     cr += (col & 0xFF) as f32;
                     cg += ((col >> 8) & 0xFF) as f32;
                     cb += ((col >> 16) & 0xFF) as f32;
@@ -951,15 +996,34 @@ impl AppState {
         draw_text(hdc, "GitHub", &gh_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: gh_r, action: HitAction::OpenGithub });
 
-        // Select All checkbox
+        // WhatsApp-style double-tick Select All icon button
         if self.tab != ActiveTab::Tweaks {
-            let sa_right = gh_r.left - self.s(14);
-            let sa_r = RECT { left: sa_right - self.s(90), top: (header_h - self.s(26)) / 2, right: sa_right, bottom: (header_h + self.s(26)) / 2 };
-            let cb_sz = self.s(16);
-            let cb = RECT { left: sa_r.left, top: sa_r.top + self.s(5), right: sa_r.left + cb_sz, bottom: sa_r.top + self.s(5) + cb_sz };
-            draw_round_box(hdc, &cb, if self.select_all { ACCENT } else { BG }, if self.select_all { ACCENT } else { BORDER }, self.s(4));
-            let lbl = RECT { left: cb.right + self.s(6), top: sa_r.top, right: sa_r.right, bottom: sa_r.bottom };
-            draw_text(hdc, "Select All", &lbl, TEXT, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            let sa_right = gh_r.left - self.s(10);
+            let sa_h = gh_r.bottom - gh_r.top;
+            let sa_r = RECT {
+                left: sa_right - self.s(36),
+                top: gh_r.top,
+                right: sa_right,
+                bottom: gh_r.bottom,
+            };
+            let sa_hov = self.hover_matches(&sa_r);
+            let sa_bg = if sa_hov { BTN_HOVER } else { HEADER_BG };
+            let tick_col = if self.select_all {
+                ACCENT
+            } else if sa_hov {
+                TEXT
+            } else {
+                MUTED
+            };
+            draw_round_box(hdc, &sa_r, sa_bg, if self.select_all { ACCENT } else { BORDER }, self.s(6));
+            let inner = RECT {
+                left: sa_r.left + self.s(3),
+                top: sa_r.top + self.s(3),
+                right: sa_r.right - self.s(3),
+                bottom: sa_r.bottom - self.s(3),
+            };
+            draw_double_tick(hdc, &inner, sa_bg, tick_col);
+            let _ = sa_h;
             self.hits.push(HitBox { rect: sa_r, action: HitAction::ToggleSelectAll });
         }
 
@@ -1070,7 +1134,7 @@ impl AppState {
                         } else {
                             self.checked_apps.contains(&(ci, *ii))
                         };
-                        let cb_r = RECT { left: x + 8, top: ry + 4, right: x + 24, bottom: ry + 20 };
+                        let cb_r = RECT { left: x + 8, top: ry, right: x + 32, bottom: ry + 24 };
                         if ry + 24 >= body_top && ry <= body_bottom {
                             draw_round_box(hdc, &cb_r, if checked { ACCENT } else { BG }, if checked { ACCENT } else { BORDER }, 4);
                             self.hits.push(HitBox {
@@ -1082,7 +1146,7 @@ impl AppState {
                                 },
                             });
 
-                            let btn_r = RECT { left: x + 30, top: ry, right: x + col_w - 8, bottom: ry + 24 };
+                            let btn_r = RECT { left: cb_r.right, top: ry, right: x + col_w - 8, bottom: ry + 24 };
                             let hov = self.hover_matches(&btn_r);
                             draw_round_box(hdc, &btn_r, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 4);
                             let bt = RECT { left: btn_r.left + 8, top: btn_r.top, right: btn_r.right - 6, bottom: btn_r.bottom };
