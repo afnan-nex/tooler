@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.4";
+const VERSION: &str = "v3.0.5";
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;
@@ -667,9 +667,6 @@ impl AppState {
             let cb_sz = self.s(16);
             let cb = RECT { left: sa_r.left, top: sa_r.top + self.s(5), right: sa_r.left + cb_sz, bottom: sa_r.top + self.s(5) + cb_sz };
             draw_round_box(hdc, &cb, if self.select_all { ACCENT } else { BG }, if self.select_all { ACCENT } else { BORDER }, self.s(4));
-            if self.select_all {
-                draw_text(hdc, "v", &cb, BG, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            }
             let lbl = RECT { left: cb.right + self.s(6), top: sa_r.top, right: sa_r.right, bottom: sa_r.bottom };
             draw_text(hdc, "Select All", &lbl, TEXT, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: sa_r, action: HitAction::ToggleSelectAll });
@@ -777,9 +774,6 @@ impl AppState {
                         let cb_r = RECT { left: x + 8, top: ry + 4, right: x + 24, bottom: ry + 20 };
                         if ry + 24 >= body_top && ry <= body_bottom {
                             draw_round_box(hdc, &cb_r, if checked { ACCENT } else { BG }, if checked { ACCENT } else { BORDER }, 4);
-                            if checked {
-                                draw_text(hdc, "v", &cb_r, BG, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-                            }
                             self.hits.push(HitBox {
                                 rect: cb_r,
                                 action: if is_dev {
