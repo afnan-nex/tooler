@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.3";
+const VERSION: &str = "v3.0.4";
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;
@@ -57,16 +57,17 @@ const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
 }
 
-const BG: COLORREF = rgb(0x12, 0x12, 0x1C);
-const HEADER_BG: COLORREF = rgb(0x18, 0x18, 0x26);
-const CARD_BG: COLORREF = rgb(0x1E, 0x1E, 0x30);
-const BTN_BG: COLORREF = rgb(0x2A, 0x2A, 0x44);
-const BTN_HOVER: COLORREF = rgb(0x3C, 0x3C, 0x60);
-const BORDER: COLORREF = rgb(0x30, 0x30, 0x4E);
-const ACCENT: COLORREF = rgb(0x63, 0xB3, 0xED);
-const SUCCESS: COLORREF = rgb(0x48, 0xC7, 0x8E);
-const TEXT: COLORREF = rgb(0xDA, 0xDA, 0xE8);
-const MUTED: COLORREF = rgb(0x78, 0x78, 0x9B);
+// Palette built around #FCCA12 (gold accent) and #45505B (slate steel)
+const BG: COLORREF = rgb(0x16, 0x1A, 0x1E);
+const HEADER_BG: COLORREF = rgb(0x1F, 0x25, 0x2B);
+const CARD_BG: COLORREF = rgb(0x28, 0x2F, 0x36);
+const BTN_BG: COLORREF = rgb(0x33, 0x3C, 0x45);
+const BTN_HOVER: COLORREF = rgb(0x45, 0x50, 0x5B);
+const BORDER: COLORREF = rgb(0x45, 0x50, 0x5B);
+const ACCENT: COLORREF = rgb(0xFC, 0xCA, 0x12);
+const SUCCESS: COLORREF = rgb(0xFC, 0xCA, 0x12);
+const TEXT: COLORREF = rgb(0xEE, 0xF1, 0xF4);
+const MUTED: COLORREF = rgb(0x98, 0xA4, 0xB0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActiveTab {
@@ -119,7 +120,8 @@ struct AppState {
     drag_offset_y: i32,
     thumb_rect: RECT,
     dpi: u32,
-    hover_idx: Option<usize>,
+    mouse_x: i32,
+    mouse_y: i32,
     tracking_mouse: bool,
     apps: Vec<Category>,
     dev: Vec<Category>,
@@ -300,7 +302,8 @@ impl AppState {
             drag_offset_y: 0,
             thumb_rect: RECT { left: 0, top: 0, right: 0, bottom: 0 },
             dpi: 96,
-            hover_idx: None,
+            mouse_x: -1,
+            mouse_y: -1,
             tracking_mouse: false,
             apps: apps_categories(),
             dev: dev_categories(),
@@ -621,10 +624,13 @@ impl AppState {
             let tx = pill_x + self.s(3) + (i as i32) * self.s(70);
             let tr = RECT { left: tx, top: self.s(13), right: tx + self.s(68), bottom: self.s(35) };
             let active = self.tab == *tab;
+            let hov = self.hover_matches(&tr);
             if active {
                 draw_round_box(hdc, &tr, ACCENT, ACCENT, self.s(14));
+            } else if hov {
+                draw_round_box(hdc, &tr, BTN_HOVER, BTN_HOVER, self.s(14));
             }
-            let tc = if active { BG } else { MUTED };
+            let tc = if active { BG } else if hov { TEXT } else { MUTED };
             draw_text(hdc, label, &tr, tc, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: tr, action: HitAction::SwitchTab(*tab) });
         }
@@ -632,7 +638,7 @@ impl AppState {
         // RAM HUD pill
         let hud_r = RECT { left: pill_x + self.s(228), top: self.s(10), right: pill_x + self.s(376), bottom: self.s(38) };
         let hud_hover = self.hover_matches(&hud_r);
-        draw_round_box(hdc, &hud_r, if hud_hover { BTN_BG } else { BG }, BORDER, self.s(16));
+        draw_round_box(hdc, &hud_r, if hud_hover { BTN_HOVER } else { BG }, if hud_hover { ACCENT } else { BORDER }, self.s(16));
         let hud_txt = format!("RAM: {}", self.ram_hud);
         draw_text(hdc, &hud_txt, &hud_r, TEXT, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: hud_r, action: HitAction::OpenSysInfo });
@@ -649,7 +655,8 @@ impl AppState {
         // GitHub button (left of search box)
         let gh_right = sbox_r.left - self.s(12);
         let gh_r = RECT { left: gh_right - self.s(76), top: (header_h - self.s(28)) / 2, right: gh_right, bottom: (header_h + self.s(28)) / 2 };
-        draw_round_box(hdc, &gh_r, if self.hover_matches(&gh_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
+        let gh_hov = self.hover_matches(&gh_r);
+        draw_round_box(hdc, &gh_r, if gh_hov { BTN_HOVER } else { BTN_BG }, if gh_hov { ACCENT } else { BORDER }, self.s(6));
         draw_text(hdc, "GitHub", &gh_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: gh_r, action: HitAction::OpenGithub });
 
@@ -679,13 +686,15 @@ impl AppState {
 
         // Run selected button
         let run_r = RECT { left: w - self.s(120), top: body_bottom + self.s(9), right: w - self.s(12), bottom: h - self.s(11) };
-        draw_round_box(hdc, &run_r, if self.hover_matches(&run_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
-        draw_text(hdc, "Run selected", &run_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        let run_hov = self.hover_matches(&run_r);
+        draw_round_box(hdc, &run_r, if run_hov { ACCENT } else { BTN_BG }, if run_hov { ACCENT } else { BORDER }, self.s(6));
+        draw_text(hdc, "Run selected", &run_r, if run_hov { BG } else { TEXT }, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: run_r, action: HitAction::RunSelected });
 
         // Update all button
         let upd_r = RECT { left: run_r.left - self.s(118), top: body_bottom + self.s(9), right: run_r.left - self.s(8), bottom: h - self.s(11) };
-        draw_round_box(hdc, &upd_r, if self.hover_matches(&upd_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
+        let upd_hov = self.hover_matches(&upd_r);
+        draw_round_box(hdc, &upd_r, if upd_hov { BTN_HOVER } else { BTN_BG }, if upd_hov { ACCENT } else { BORDER }, self.s(6));
         draw_text(hdc, self.engine.update_button_label(), &upd_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: upd_r, action: HitAction::UpgradeAll });
 
@@ -715,12 +724,7 @@ impl AppState {
     }
 
     fn hover_matches(&self, r: &RECT) -> bool {
-        if let Some(idx) = self.hover_idx {
-            if let Some(h) = self.hits.get(idx) {
-                return h.rect.left == r.left && h.rect.top == r.top && h.rect.right == r.right && h.rect.bottom == r.bottom;
-            }
-        }
-        false
+        pt_in_rect(r, self.mouse_x, self.mouse_y)
     }
 
     fn paint_columns(&mut self, hdc: HDC, w: i32, body_top: i32, body_bottom: i32, is_dev: bool) {
@@ -853,7 +857,8 @@ impl AppState {
                         draw_text(hdc, tw.description, &dr, MUTED, self.font_small, DT_LEFT | DT_VCENTER | DT_WORDBREAK | DT_END_ELLIPSIS);
 
                         let run_r = RECT { left: pad + left_w - 68, top: ry + 10, right: pad + left_w - 12, bottom: ry + 34 };
-                        draw_round_box(hdc, &run_r, ACCENT, ACCENT, 5);
+                        let run_hov = self.hover_matches(&run_r);
+                        draw_round_box(hdc, &run_r, ACCENT, if run_hov { TEXT } else { ACCENT }, 5);
                         draw_text(hdc, "Run", &run_r, BG, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                         self.hits.push(HitBox {
                             rect: run_r,
@@ -863,7 +868,7 @@ impl AppState {
                         if let Some(ref off) = tw.off {
                             let rev_r = RECT { left: run_r.left - 66, top: ry + 10, right: run_r.left - 8, bottom: ry + 34 };
                             let hov = self.hover_matches(&rev_r);
-                            draw_round_box(hdc, &rev_r, if hov { BTN_HOVER } else { BTN_BG }, BORDER, 5);
+                            draw_round_box(hdc, &rev_r, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 5);
                             draw_text(hdc, "Revert", &rev_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                             self.hits.push(HitBox {
                                 rect: rev_r,
@@ -1089,18 +1094,16 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 InvalidateRect(hwnd, null(), 0);
                 return 0;
             }
-            let new_hover = state.hits.iter().position(|h| pt_in_rect(&h.rect, x, y));
-            if new_hover != state.hover_idx {
-                state.hover_idx = new_hover;
-                InvalidateRect(hwnd, null(), 0);
-            }
+            state.mouse_x = x;
+            state.mouse_y = y;
+            InvalidateRect(hwnd, null(), 0);
             0
         }
         WM_MOUSELEAVE => {
             state.tracking_mouse = false;
-            if state.hover_idx.take().is_some() {
-                InvalidateRect(hwnd, null(), 0);
-            }
+            state.mouse_x = -1;
+            state.mouse_y = -1;
+            InvalidateRect(hwnd, null(), 0);
             0
         }
         WM_LBUTTONDOWN => {
