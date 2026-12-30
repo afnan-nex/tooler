@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.1.0";
+const VERSION: &str = "v3.2.0";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const WM_UPDATE_FOUND: u32 = 0x8001; // WM_APP + 1
 const WM_SEARCH_ENTER: u32 = 0x8002; // WM_APP + 2
@@ -813,8 +813,16 @@ impl AppState {
         let fline = RECT { left: 0, top: body_bottom, right: w, bottom: body_bottom + 2 };
         fill_rect(hdc, &fline, BORDER);
 
+        let total_tools: usize = self.apps.iter().map(|c| c.items.len()).sum::<usize>()
+            + self.dev.iter().map(|c| c.items.len()).sum::<usize>();
+        let selected_count = self.checked_apps.len() + self.checked_dev.len();
+        let status_text = if selected_count > 0 {
+            format!("{}   •   {} tools   •   {} selected", self.status, total_tools, selected_count)
+        } else {
+            format!("{}   •   {} tools", self.status, total_tools)
+        };
         let st_r = RECT { left: self.s(14), top: body_bottom + self.s(6), right: w - self.s(415), bottom: h - self.s(8) };
-        draw_text(hdc, &self.status, &st_r, MUTED, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        draw_text(hdc, &status_text, &st_r, MUTED, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         // Run selected button
         let run_r = RECT { left: w - self.s(120), top: body_bottom + self.s(9), right: w - self.s(12), bottom: h - self.s(11) };

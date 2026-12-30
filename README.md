@@ -5,7 +5,7 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.1.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.1.0">
+  <img src="https://img.shields.io/badge/version-v3.2.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.2.0">
 </p>
 
 ## Quick Start
@@ -76,7 +76,7 @@ tooler-setup --help       Show help and usage options
     *   **Dev**: IDEs, CLI Agents, Automation, Languages, TUI tools, and Mobile/Other Dev.
     *   **Tweaks**: System Tweaks (including Turn Off System Sounds, Context Menu, Long Paths, Bing Search, Menu Delay, Hover Window, Touchpad Gestures, ShareX OCR, etc.), Maintenance, PowerShell Tweaks (with **`[Revert]` `[Run]`** buttons), and Windows Settings / Control Panel shortcuts.
 *   **Dual Package Manager Switcher**: Switch between **Chocolatey** and **Winget** with a single click, plus an update-all button.
-*   **Live RAM HUD & System Overview**: Click the live RAM pill in the header to inspect OS, CPU, memory, drive, user role, and uptime.
+*   **Live RAM HUD & Status Counter**: Click the live RAM pill in the header to inspect OS, CPU, memory, drive, user role, and uptime; the footer tracks total tools and selected batch count live.
 *   **Instant Search & Batch Queue**: Filter items live as you type, press **Enter** in the search box to launch a single match immediately, check multiple boxes (solid `#FCCA12` filled selection indicators) and click **Run selected** (or press **Enter**), or click any tool button to launch it immediately.
 *   **Built-in Auto-Update Check**: Displays the current version badge in the header and shows a clickable **`Update vX.Y.Z`** button whenever [`latest.yml`](latest.yml) has a newer release.
 *   **Smooth Dark Scrollbar**: Custom double-buffered dark-theme draggable scrollbar with smooth 60 FPS mouse-wheel scrolling (0% idle CPU).
