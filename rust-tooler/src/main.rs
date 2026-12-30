@@ -44,7 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.6.0";
+const VERSION: &str = "v3.6.1";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -1146,7 +1146,7 @@ impl AppState {
                                 },
                             });
 
-                            let btn_r = RECT { left: cb_r.right, top: ry, right: x + col_w - 8, bottom: ry + 24 };
+                            let btn_r = RECT { left: cb_r.right + 2, top: ry, right: x + col_w - 8, bottom: ry + 24 };
                             let hov = self.hover_matches(&btn_r);
                             draw_round_box(hdc, &btn_r, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 4);
                             let bt = RECT { left: btn_r.left + 8, top: btn_r.top, right: btn_r.right - 6, bottom: btn_r.bottom };
