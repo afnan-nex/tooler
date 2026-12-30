@@ -1,0 +1,223 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PkgEngine {
+    Choco,
+    Winget,
+}
+
+impl PkgEngine {
+    pub fn label(&self) -> &'static str {
+        match self {
+            PkgEngine::Choco => "Choco",
+            PkgEngine::Winget => "Winget",
+        }
+    }
+
+    pub fn update_button_label(&self) -> &'static str {
+        match self {
+            PkgEngine::Choco => "choco update",
+            PkgEngine::Winget => "winget update",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    Package {
+        choco: &'static str,
+        winget: &'static str,
+    },
+    Cmd(&'static str),
+    PowerShellScript {
+        filename: &'static str,
+        script: &'static str,
+    },
+    BatchScript {
+        filename: &'static str,
+        script: &'static str,
+    },
+    OpenUrl(&'static str),
+    OpenShell(&'static str, &'static str),
+    GodModeCreate,
+    GodModeRemove,
+    Ps1Function(&'static str),
+}
+
+pub fn spawn_cmd_window(command_line: &str) {
+    let _ = Command::new("cmd.exe")
+        .args(["/c", "start", "", "/min", "cmd.exe", "/k", command_line])
+        .spawn();
+}
+
+pub fn spawn_ps_script(filename: &str, script: &str) {
+    let tmp = std::env::temp_dir().join(filename);
+    if fs::write(&tmp, script).is_ok() {
+        let path_str = tmp.to_string_lossy().to_string();
+        let _ = Command::new("cmd.exe")
+            .args([
+                "/c",
+                "start",
+                "",
+                "/min",
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                &path_str,
+            ])
+            .spawn();
+    }
+}
+
+pub fn spawn_bat_script(filename: &str, script: &str) {
+    let tmp = std::env::temp_dir().join(filename);
+    if fs::write(&tmp, script).is_ok() {
+        let path_str = tmp.to_string_lossy().to_string();
+        let _ = Command::new("cmd.exe")
+            .args(["/c", "start", "", "/min", "cmd.exe", "/c", &path_str])
+            .spawn();
+    }
+}
+
+pub fn open_url_or_shell(target: &str, args: &str) {
+    if args.is_empty() {
+        let _ = Command::new("cmd.exe")
+            .args(["/c", "start", "", target])
+            .spawn();
+    } else {
+        let _ = Command::new("cmd.exe")
+            .args(["/c", "start", "", target, args])
+            .spawn();
+    }
+}
+
+pub fn find_tooler_ps1() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("tooler.ps1"));
+            candidates.push(dir.join("..").join("tooler.ps1"));
+            candidates.push(dir.join("..").join("previous-ps1-scripts").join("tooler.ps1"));
+            candidates.push(dir.join("..").join("..").join("previous-ps1-scripts").join("tooler.ps1"));
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(local).join("Tooler").join("tooler.ps1"));
+    }
+    if let Ok(pd) = std::env::var("ProgramData") {
+        candidates.push(PathBuf::from(pd).join("tooler").join("tooler.ps1"));
+    }
+    candidates.into_iter().find(|p| p.exists())
+}
+
+pub fn execute_action(name: &str, action: &Action, engine: PkgEngine) -> String {
+    match action {
+        Action::Package { choco, winget } => {
+            let cmd = if engine == PkgEngine::Winget && !winget.is_empty() {
+                format!(
+                    "echo Installing {name} via Winget ({winget})... && winget install --id {winget} --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+                )
+            } else if !choco.is_empty() {
+                format!(
+                    "echo Installing {name} via Chocolatey ({choco})... && choco upgrade {choco} -y --force --install-if-not-installed && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+                )
+            } else if !winget.is_empty() {
+                format!(
+                    "echo Installing {name} via Winget ({winget})... && winget install --id {winget} --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+                )
+            } else {
+                return format!("No package ID defined for {name}");
+            };
+            spawn_cmd_window(&cmd);
+            format!("Started {name} ({})", engine.label())
+        }
+        Action::Cmd(cmd) => {
+            spawn_cmd_window(cmd);
+            format!("Started: {name}")
+        }
+        Action::PowerShellScript { filename, script } => {
+            spawn_ps_script(filename, script);
+            format!("Started script: {name}")
+        }
+        Action::BatchScript { filename, script } => {
+            spawn_bat_script(filename, script);
+            format!("Started batch: {name}")
+        }
+        Action::OpenUrl(url) => {
+            open_url_or_shell(url, "");
+            format!("Opened: {name}")
+        }
+        Action::OpenShell(target, args) => {
+            open_url_or_shell(target, args);
+            format!("Launched: {name}")
+        }
+        Action::GodModeCreate => {
+            if let Ok(profile) = std::env::var("USERPROFILE") {
+                let path = PathBuf::from(profile)
+                    .join("Desktop")
+                    .join("GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}");
+                if !path.exists() {
+                    match fs::create_dir_all(&path) {
+                        Ok(_) => "GodMode folder created on Desktop.".to_string(),
+                        Err(e) => format!("ERROR creating GodMode: {e}"),
+                    }
+                } else {
+                    "GodMode folder already exists on Desktop.".to_string()
+                }
+            } else {
+                "ERROR: USERPROFILE not set.".to_string()
+            }
+        }
+        Action::GodModeRemove => {
+            if let Ok(profile) = std::env::var("USERPROFILE") {
+                let path = PathBuf::from(profile)
+                    .join("Desktop")
+                    .join("GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}");
+                if path.exists() {
+                    match fs::remove_dir_all(&path) {
+                        Ok(_) => "GodMode folder removed from Desktop.".to_string(),
+                        Err(e) => format!("ERROR removing GodMode: {e}"),
+                    }
+                } else {
+                    "GodMode folder not found on Desktop.".to_string()
+                }
+            } else {
+                "ERROR: USERPROFILE not set.".to_string()
+            }
+        }
+        Action::Ps1Function(func_name) => {
+            if let Some(ps1) = find_tooler_ps1() {
+                let escaped = ps1.to_string_lossy().replace('\'', "''");
+                let wrapper = format!(
+                    "$ErrorActionPreference='Continue'\n$src = Get-Content -LiteralPath '{escaped}' -Raw\n# Load function block by dot-sourcing up to Section B\n$cut = $src.IndexOf('#  SECTION B:')\nif ($cut -gt 0) {{ $src = $src.Substring(0, $cut) }}\nInvoke-Expression $src\n{func_name}\nWrite-Host ''\nRead-Host 'Press Enter to close'\n"
+                );
+                let filename = format!("tooler_fn_{}.ps1", func_name.to_lowercase());
+                spawn_ps_script(&filename, &wrapper);
+                format!("Started {name} via tooler.ps1")
+            } else {
+                let cmd = format!(
+                    "echo Downloading tooler.ps1 helper for {func_name}... && curl -L -s -o \"%TEMP%\\tooler.ps1\" https://raw.githubusercontent.com/afnan-nex/tooler/main/previous-ps1-scripts/tooler.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -Command \"$s = Get-Content '%TEMP%\\tooler.ps1' -Raw; $c = $s.IndexOf('#  SECTION B:'); if($c -gt 0){{$s=$s.Substring(0,$c)}}; iex $s; {func_name}\" && pause"
+                );
+                spawn_cmd_window(&cmd);
+                format!("Started {name}")
+            }
+        }
+    }
+}
+
+pub fn run_upgrade_all(engine: PkgEngine) -> String {
+    let cmd = match engine {
+        PkgEngine::Choco => {
+            "echo Upgrading all Chocolatey packages... && choco upgrade all -y && echo. && echo Chocolatey upgrade completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+        }
+        PkgEngine::Winget => {
+            "echo Upgrading all Winget packages... && winget upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements && echo. && echo Winget upgrade completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+        }
+    };
+    spawn_cmd_window(cmd);
+    format!("Started {}", engine.update_button_label())
+}

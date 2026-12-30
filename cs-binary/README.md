@@ -1,6 +1,8 @@
 # Tooler C# Edition (cs-binary)
 
-This directory contains the standalone C# executable and source code for **`tooler.exe`**.
+> **Deprecated — No Longer Maintained:** C# development is **not ongoing**. All future development for Tooler has moved to **Rust** in [`rust-tooler/`](../rust-tooler/) (prebuilt binaries in [`rust-binary/`](../rust-binary/)).
+
+This directory is kept for historical reference and contains the legacy standalone C# executable and source code for **`tooler.exe`**.
 
 ## Files
 - **`tooler.exe`**: Standalone C# application. Acts as both the installer on first launch and the fast, offline launcher for the Tooler WPF GUI.

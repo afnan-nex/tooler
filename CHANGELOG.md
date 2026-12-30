@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [3.0.0] - 2026-12-30
+
+### Added
+
+- Add native Rust rewrite of Tooler in `rust-tooler/` producing two standalone Windows executables in `rust-binary/`:
+  - `tooler.exe`: Hardware-accelerated dark-theme GUI (`eframe`/`egui`) replacing the legacy PowerShell WPF dashboard, with Apps, Dev, and Tweaks tabs, live RAM HUD pill, System Hardware & OS Overview modal, instant search filtering (Enter launches single match), Select All checkbox, batch Run selected, Choco/Winget engine switcher, and progress bar.
+  - `tooler-setup.exe`: Standalone Rust installer supporting user (`%LOCALAPPDATA%\Tooler`) and system-wide (`--system`) installation, Registry `PATH` updates with `WM_SETTINGCHANGE` broadcast, Desktop and Start Menu shortcuts, `--no-launch`, and `--uninstall`.
+- Add CLI flags (`--version`, `--help`, `--setup`, `--update`, `--beta`) to `tooler.exe` and embed `Tooler.ico` into both binaries via `winres`.
+- Add `previous-ps1-scripts/` archive folder with documentation explaining the migration from PowerShell to Rust.
+- Add `rust-binary/README.md` documenting the active Rust binaries and build command.
+- Add `AGENT.md` repository guide reflecting the Rust-first direction and current folder layout.
+
+### Changed
+
+- Rewire root `run.ps1` to launch `rust-binary/tooler.exe` (with fallback to installed copy or GitHub download) and pass `--beta` when `$Beta` is set.
+- Rewire root `install.ps1` to download and execute `rust-binary/tooler-setup.exe` (or run locally if present) and forward CLI arguments.
+- Move legacy PowerShell scripts (`tooler.ps1`, `tooler-beta.ps1`, `tools-installer.ps1`) into `previous-ps1-scripts/` while preserving `run.ps1` and `install.ps1` at the repository root.
+- Update fallback script lookups in `rust-tooler` to reference `previous-ps1-scripts/tooler.ps1` and `rust-binary/tooler.exe`.
+
+### Deprecated
+
+- Mark `cs-binary/` (C# launcher edition) as deprecated and no longer under active development; all future work is in Rust.
+
+## [2.3.1] - 2026-09-19
+
+### Added
+
+- Previous PowerShell WPF GUI (`tooler.ps1`) and standalone C# launcher (`cs-binary/tooler.exe`) release line prior to the Rust rewrite.
