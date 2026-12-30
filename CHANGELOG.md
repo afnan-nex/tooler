@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-30
+
+### Added
+
+- Add subtle version badge (`v3.1.0`) next to the `Tooler` title in the header bar for instant version verification.
+- Add clickable `#FCCA12` **`Update vX.Y.Z`** button in the header whenever `latest.yml` reports a newer release (launches `tooler-setup.exe --update` or `install.ps1`).
+- Restore pressing **Enter** inside the search box to immediately launch the tool when a single item matches the filter.
+
 ## [3.0.7] - 2026-12-30
 
 ### Added

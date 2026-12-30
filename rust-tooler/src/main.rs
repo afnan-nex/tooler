@@ -45,9 +45,10 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.7";
+const VERSION: &str = "v3.1.0";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const WM_UPDATE_FOUND: u32 = 0x8001; // WM_APP + 1
+const WM_SEARCH_ENTER: u32 = 0x8002; // WM_APP + 2
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;
@@ -90,6 +91,7 @@ enum HitAction {
     SetEngine(PkgEngine),
     UpgradeAll,
     RunSelected,
+    TriggerUpdate,
 }
 
 #[derive(Clone)]
@@ -111,6 +113,7 @@ struct AppState {
     beta: bool,
     search: String,
     status: String,
+    update_available: Option<String>,
     progress: f32,
     ram_hud: String,
     scroll_y: i32,
@@ -336,6 +339,7 @@ impl AppState {
             beta,
             search: String::new(),
             status: "Ready".to_string(),
+            update_available: None,
             progress: 0.0,
             ram_hud: ram.hud_text(),
             scroll_y: 0,
@@ -580,9 +584,78 @@ impl AppState {
             HitAction::RunSelected => {
                 self.run_selected();
             }
+            HitAction::TriggerUpdate => {
+                self.trigger_update();
+            }
         }
         unsafe {
             InvalidateRect(self.hwnd, null(), 0);
+        }
+    }
+
+    fn trigger_update(&mut self) {
+        self.status = "Starting updater...".to_string();
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let setup = dir.join("tooler-setup.exe");
+                if setup.exists() {
+                    let _ = Command::new(setup).args(["--update"]).spawn();
+                    return;
+                }
+            }
+        }
+        let _ = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                "irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex",
+            ])
+            .spawn();
+    }
+
+    fn single_search_match(&self) -> Option<(&'static str, Action)> {
+        if self.query_lower().is_empty() {
+            return None;
+        }
+        let mut found: Vec<(&'static str, Action)> = Vec::new();
+        match self.tab {
+            ActiveTab::Apps => {
+                for cat in &self.apps {
+                    for item in &cat.items {
+                        if self.matches(item.name) {
+                            found.push((item.name, item.action.clone()));
+                        }
+                    }
+                }
+            }
+            ActiveTab::Dev => {
+                for cat in &self.dev {
+                    for item in &cat.items {
+                        if self.matches(item.name) {
+                            found.push((item.name, item.action.clone()));
+                        }
+                    }
+                }
+            }
+            ActiveTab::Tweaks => {
+                for tw in &self.tweaks {
+                    if self.matches(tw.name) {
+                        found.push((tw.name, tw.on.clone()));
+                    }
+                }
+                for st in &self.settings {
+                    if self.matches(st.name) {
+                        found.push((st.name, st.action.clone()));
+                    }
+                }
+            }
+        }
+        if found.len() == 1 {
+            found.pop()
+        } else {
+            None
         }
     }
 
@@ -641,8 +714,15 @@ impl AppState {
         fill_rect(hdc, &hline, BORDER);
 
         let title = if self.beta { "Tooler Beta" } else { "Tooler" };
-        let title_r = RECT { left: self.s(16), top: self.s(8), right: self.s(130), bottom: self.s(36) };
+        let title_r = RECT { left: self.s(16), top: self.s(8), right: self.s(92), bottom: self.s(36) };
         draw_text(hdc, title, &title_r, ACCENT, self.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        // Subtle version badge right beside title
+        let ver_r = RECT { left: self.s(76), top: self.s(15), right: self.s(122), bottom: self.s(33) };
+        if !self.beta {
+            draw_round_box(hdc, &ver_r, BG, BORDER, self.s(6));
+            draw_text(hdc, VERSION, &ver_r, MUTED, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
 
         let sub_r = RECT { left: self.s(16), top: self.s(38), right: w - self.s(380), bottom: self.s(58) };
         draw_text(
@@ -687,6 +767,16 @@ impl AppState {
         let hud_txt = format!("RAM: {}", self.ram_hud);
         draw_text(hdc, &hud_txt, &hud_r, TEXT, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: hud_r, action: HitAction::OpenSysInfo });
+
+        // Clickable "Update vX.Y.Z" button when latest.yml reports a newer version
+        if let Some(ref new_ver) = self.update_available {
+            let upd_pill = RECT { left: hud_r.right + self.s(10), top: self.s(10), right: hud_r.right + self.s(122), bottom: self.s(38) };
+            let hov = self.hover_matches(&upd_pill);
+            draw_round_box(hdc, &upd_pill, ACCENT, if hov { TEXT } else { ACCENT }, self.s(14));
+            let label = format!("Update v{new_ver}");
+            draw_text(hdc, &label, &upd_pill, BG, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            self.hits.push(HitBox { rect: upd_pill, action: HitAction::TriggerUpdate });
+        }
 
         // Crisp rounded border around native Search EDIT control
         let sbox_r = RECT {
@@ -968,6 +1058,24 @@ impl AppState {
     }
 }
 
+static mut ORIG_EDIT_PROC: isize = 0;
+
+unsafe extern "system" fn search_edit_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_KEYDOWN && wparam == 0x0D {
+        let parent = windows_sys::Win32::UI::WindowsAndMessaging::GetParent(hwnd);
+        windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(parent, WM_SEARCH_ENTER, 0, 0);
+        return 0;
+    }
+    let orig: Option<unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT> =
+        std::mem::transmute(ORIG_EDIT_PROC);
+    windows_sys::Win32::UI::WindowsAndMessaging::CallWindowProcW(orig, hwnd, msg, wparam, lparam)
+}
+
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_CREATE {
         let cs = &*(lparam as *const CREATESTRUCTW);
@@ -1041,6 +1149,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         SendMessageW(edit, WM_SETFONT, (*state).font_ui as usize, 1);
         let cue = to_wide("Search...");
         SendMessageW(edit, EM_SETCUEBANNER, 1, cue.as_ptr() as isize);
+        ORIG_EDIT_PROC = SetWindowLongPtrW(edit, -4 /* GWLP_WNDPROC */, search_edit_proc as *const () as isize);
 
         let mut rc: RECT = std::mem::zeroed();
         GetClientRect(hwnd, &mut rc);
@@ -1053,9 +1162,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         std::thread::spawn(move || {
             if let Some((remote_ver, _)) = fetch_latest_yml() {
                 if parse_semver(&remote_ver) > parse_semver(VERSION) {
-                    let msg = Box::into_raw(Box::new(format!(
-                        "Update available: v{remote_ver} — run 'tooler --update' or install.ps1"
-                    )));
+                    let msg = Box::into_raw(Box::new(remote_ver));
                     unsafe {
                         windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
                             hwnd_raw as HWND,
@@ -1229,8 +1336,17 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_UPDATE_FOUND => {
             if lparam != 0 {
-                let msg = Box::from_raw(lparam as *mut String);
-                state.status = *msg;
+                let ver = Box::from_raw(lparam as *mut String);
+                state.status = format!("Update available: v{} — click 'Update v{}' above", *ver, *ver);
+                state.update_available = Some(*ver);
+                InvalidateRect(hwnd, null(), 0);
+            }
+            0
+        }
+        WM_SEARCH_ENTER => {
+            if let Some((name, action)) = state.single_search_match() {
+                state.status = execute_action(name, &action, state.engine);
+                state.progress = 1.0;
                 InvalidateRect(hwnd, null(), 0);
             }
             0
