@@ -6,12 +6,6 @@ Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no P
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-v3.0.5-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.0.5">
-  <a href="https://github.com/afnan-nex/tooler/releases/latest">
-    <img src="https://img.shields.io/badge/Download-tooler.exe_(339_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
-  </a>
-  <a href="https://github.com/afnan-nex/tooler/releases/latest">
-    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(253_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
-  </a>
 </p>
 
 ## Quick Start
@@ -31,7 +25,17 @@ irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex
 ```
 
 #### Option 2: Direct Download
-Download from the [**Latest Release**](https://github.com/afnan-nex/tooler/releases/latest) or [`rust-binary/`](rust-binary/):
+One-click direct downloads from [`rust-binary/`](rust-binary/):
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe">
+    <img src="https://img.shields.io/badge/Download-tooler.exe_(339_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
+  </a>
+  <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler-setup.exe">
+    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(253_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
+  </a>
+</p>
+
 - **`tooler.exe`** (~339 KB) — Standalone native Windows GUI.
 - **`tooler-setup.exe`** (~253 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
 
