@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.5";
+const VERSION: &str = "v3.0.6";
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;

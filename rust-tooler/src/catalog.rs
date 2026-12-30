@@ -547,6 +547,19 @@ pub fn tweak_items() -> Vec<TweakItem> {
             off: Some(Action::Ps1Function("Disable-TaskbarDragDrop")),
         },
         TweakItem {
+            name: "Turn Off System Sounds",
+            category: "System Tweaks",
+            description: "Run: Switch Windows sound scheme to No Sounds (silence system alerts)  |  Revert: Restore Windows Default sounds",
+            on: Action::PowerShellScript {
+                filename: "disable_system_sounds.ps1",
+                script: "Write-Host 'Turning off Windows system sounds...' -ForegroundColor Cyan\n$s = 'HKCU:\\AppEvents\\Schemes'\nSet-ItemProperty -Path $s -Name '(Default)' -Value '.None' -Force\nGet-ChildItem 'HKCU:\\AppEvents\\Schemes\\Apps' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -eq '.Current' } | ForEach-Object { Set-ItemProperty -Path $_.PSPath -Name '(Default)' -Value '' -ErrorAction SilentlyContinue }\nWrite-Host 'System sounds turned off (No Sounds scheme applied)!' -ForegroundColor Green\nRead-Host 'Press Enter to close'\n",
+            },
+            off: Some(Action::PowerShellScript {
+                filename: "enable_system_sounds.ps1",
+                script: "Write-Host 'Restoring Windows Default system sounds...' -ForegroundColor Cyan\n$s = 'HKCU:\\AppEvents\\Schemes'\nSet-ItemProperty -Path $s -Name '(Default)' -Value '.Default' -Force\nGet-ChildItem 'HKCU:\\AppEvents\\Schemes\\Apps' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -eq '.Current' } | ForEach-Object {\n  $parent = Split-Path $_.PSPath -Parent\n  $defPath = Join-Path $parent '.Default'\n  if (Test-Path $defPath) {\n    $val = (Get-ItemProperty -Path $defPath -Name '(Default)' -ErrorAction SilentlyContinue).'(Default)'\n    if ($null -ne $val) { Set-ItemProperty -Path $_.PSPath -Name '(Default)' -Value $val -ErrorAction SilentlyContinue }\n  }\n}\nWrite-Host 'Windows Default system sounds restored!' -ForegroundColor Green\nRead-Host 'Press Enter to close'\n",
+            }),
+        },
+        TweakItem {
             name: "Dark / Light Theme",
             category: "System Tweaks",
             description: "Run: Apply Windows Dark Theme  |  Revert: Apply Windows Light Theme",
