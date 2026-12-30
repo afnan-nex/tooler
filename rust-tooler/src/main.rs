@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.2.2";
+const VERSION: &str = "v3.2.3";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -827,7 +827,7 @@ impl AppState {
             let upd_pill = RECT { left: hud_r.right + self.s(8), top: self.s(10), right: hud_r.right + self.s(36), bottom: self.s(38) };
             let hov = self.hover_matches(&upd_pill);
             draw_round_box(hdc, &upd_pill, ACCENT, if hov { TEXT } else { ACCENT }, self.s(14));
-            draw_text(hdc, "↓", &upd_pill, BG, self.font_card, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_text(hdc, "↑", &upd_pill, BG, self.font_card, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: upd_pill, action: HitAction::TriggerUpdate });
         }
 
@@ -1402,7 +1402,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_UPDATE_FOUND => {
             if lparam != 0 {
                 let ver = Box::from_raw(lparam as *mut String);
-                state.status = format!("Update available: v{} — click ↓ above to update", *ver);
+                state.status = format!("Update available: v{} — click ↑ above to update", *ver);
                 state.update_available = Some(*ver);
                 InvalidateRect(hwnd, null(), 0);
             }

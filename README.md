@@ -5,7 +5,7 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.2.2-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.2.2">
+  <img src="https://img.shields.io/badge/version-v3.2.3-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.2.3">
 </p>
 
 ## Quick Start
@@ -78,7 +78,7 @@ tooler-setup --help       Show help and usage options
 *   **Dual Package Manager Switcher**: Switch between **Chocolatey** and **Winget** with a single click, plus an update-all button.
 *   **Live RAM HUD & Status Counter**: Click the live RAM pill in the header to inspect OS, CPU, memory, drive, user role, and uptime; the footer tracks total tools and selected batch count live.
 *   **Instant Search & Batch Queue**: Filter items live as you type, press **Enter** in the search box to launch a single match immediately, check multiple boxes (solid `#FCCA12` filled selection indicators) and click **Run selected** (or press **Enter**), or click any tool button to launch it immediately.
-*   **Built-in Auto-Update Check**: Displays the current version badge in the header and shows a compact clickable **`↓`** arrow button whenever a newer release is available on GitHub.
+*   **Built-in Auto-Update Check**: Displays the current version badge in the header and shows a compact clickable **`↑`** arrow button whenever a newer release is available on GitHub.
 *   **Smooth Dark Scrollbar**: Custom double-buffered dark-theme draggable scrollbar with smooth 60 FPS mouse-wheel scrolling (0% idle CPU).
 *   **Reliable Process Launching**: Spawns `cmd.exe /k` directly via `raw_arg` + `CREATE_NEW_CONSOLE` and opens URLs/CPL/MSC items via native Win32 `ShellExecuteW` without quote escaping bugs.
 
