@@ -1,6 +1,6 @@
 [package]
 name = "tooler"
-version = "3.0.2"
+version = "3.0.3"
 edition = "2021"
 authors = ["AFNAN"]
 description = "Ultra-lightweight native Windows Utility & Tool Installer in Rust"
@@ -26,6 +26,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Controls",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

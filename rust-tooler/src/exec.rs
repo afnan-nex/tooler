@@ -1,6 +1,18 @@
+use std::ffi::OsStr;
 use std::fs;
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+
+fn to_wide(s: &str) -> Vec<u16> {
+    OsStr::new(s).encode_wide().chain(Some(0)).collect()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PkgEngine {
@@ -46,52 +58,63 @@ pub enum Action {
     Ps1Function(&'static str),
 }
 
+/// Spawns `cmd.exe /k <command_line>` directly in a new console window
+/// using `raw_arg` so quotes, pipes (`|`), and `&` are NOT mangled or escaped.
 pub fn spawn_cmd_window(command_line: &str) {
     let _ = Command::new("cmd.exe")
-        .args(["/c", "start", "", "/min", "cmd.exe", "/k", command_line])
+        .raw_arg(format!("/k {command_line}"))
+        .creation_flags(CREATE_NEW_CONSOLE)
         .spawn();
 }
 
+/// Writes a `.ps1` file to `%TEMP%` and runs it in a new PowerShell console window.
 pub fn spawn_ps_script(filename: &str, script: &str) {
     let tmp = std::env::temp_dir().join(filename);
     if fs::write(&tmp, script).is_ok() {
         let path_str = tmp.to_string_lossy().to_string();
-        let _ = Command::new("cmd.exe")
+        let _ = Command::new("powershell.exe")
             .args([
-                "/c",
-                "start",
-                "",
-                "/min",
-                "powershell.exe",
                 "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
                 &path_str,
             ])
+            .creation_flags(CREATE_NEW_CONSOLE)
             .spawn();
     }
 }
 
+/// Writes a `.bat` file to `%TEMP%` and runs it in a new console window.
 pub fn spawn_bat_script(filename: &str, script: &str) {
     let tmp = std::env::temp_dir().join(filename);
     if fs::write(&tmp, script).is_ok() {
         let path_str = tmp.to_string_lossy().to_string();
         let _ = Command::new("cmd.exe")
-            .args(["/c", "start", "", "/min", "cmd.exe", "/c", &path_str])
+            .raw_arg(format!("/c \"\"{path_str}\"\""))
+            .creation_flags(CREATE_NEW_CONSOLE)
             .spawn();
     }
 }
 
+/// Uses native Win32 `ShellExecuteW` for URLs, `windowsdefender:`, `.cpl`, `.msc`, and EXEs.
 pub fn open_url_or_shell(target: &str, args: &str) {
-    if args.is_empty() {
-        let _ = Command::new("cmd.exe")
-            .args(["/c", "start", "", target])
-            .spawn();
+    let wverb = to_wide("open");
+    let wtarget = to_wide(target);
+    let wargs = if args.is_empty() {
+        None
     } else {
-        let _ = Command::new("cmd.exe")
-            .args(["/c", "start", "", target, args])
-            .spawn();
+        Some(to_wide(args))
+    };
+    unsafe {
+        ShellExecuteW(
+            null_mut(),
+            wverb.as_ptr(),
+            wtarget.as_ptr(),
+            wargs.as_ref().map_or(null(), |v| v.as_ptr()),
+            null(),
+            SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -193,7 +216,7 @@ pub fn execute_action(name: &str, action: &Action, engine: PkgEngine) -> String 
             if let Some(ps1) = find_tooler_ps1() {
                 let escaped = ps1.to_string_lossy().replace('\'', "''");
                 let wrapper = format!(
-                    "$ErrorActionPreference='Continue'\n$src = Get-Content -LiteralPath '{escaped}' -Raw\n# Load function block by dot-sourcing up to Section B\n$cut = $src.IndexOf('#  SECTION B:')\nif ($cut -gt 0) {{ $src = $src.Substring(0, $cut) }}\nInvoke-Expression $src\n{func_name}\nWrite-Host ''\nRead-Host 'Press Enter to close'\n"
+                    "$ErrorActionPreference='Continue'\n$src = Get-Content -LiteralPath '{escaped}' -Raw\n$cut = $src.IndexOf('#  SECTION B:')\nif ($cut -gt 0) {{ $src = $src.Substring(0, $cut) }}\nInvoke-Expression $src\n{func_name}\nWrite-Host ''\nRead-Host 'Press Enter to close'\n"
                 );
                 let filename = format!("tooler_fn_{}.ps1", func_name.to_lowercase());
                 spawn_ps_script(&filename, &wrapper);

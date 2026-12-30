@@ -5,7 +5,7 @@ use std::process::Command;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-const VERSION: &str = "v3.0.2";
+const VERSION: &str = "v3.0.3";
 const EXE_NAME: &str = "tooler.exe";
 const ICON_NAME: &str = "Tooler.ico";
 const PS1_NAME: &str = "tooler.ps1";
