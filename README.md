@@ -5,7 +5,7 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.6.7-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.6.7">
+  <img src="https://img.shields.io/badge/version-v3.7.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.7.0">
 </p>
 
 ## Quick Start
@@ -72,7 +72,7 @@ tooler-setup --help       Show help and usage options
 *   **Ultra-Lightweight Native Rust (`~192 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
 *   **Modern Dark Slate & Gold Theme**: Crisp `#FCCA12` gold accent on `#45505B` slate surfaces with native Windows dark title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`), Per-Monitor DPI v2 sharp `Segoe UI` ClearType text, and embedded `Tooler.ico`.
 *   **Three Organized Tabs**:
-    *   **Apps**: 5-column dashboard for Essentials, Recommended Tools, Other Apps, Run Scripts, AI in PC, System Tools (including Windows Terminal, WSL, Winget, Everything, Alacritty, VC++ Runtimes, etc.), Productivity Apps, and Win Tools.
+    *   **Apps**: 5-column dashboard for About AFNAN, Essentials, Customization (BubuOS), Recommended Tools, Other Apps, Run Scripts, AI in PC, System Tools (including Windows Terminal, WSL, Winget, Everything, Alacritty, VC++ Runtimes, etc.), Productivity Apps, and Win Tools.
     *   **Dev**: IDEs, CLI Agents, Automation, Languages, TUI tools, and Mobile/Other Dev.
     *   **Tweaks**: System Tweaks (including Turn Off System Sounds, Context Menu, Long Paths, Bing Search, Menu Delay, Hover Window, Touchpad Gestures, ShareX OCR, etc.), Maintenance, PowerShell Tweaks (with **`[Revert]` `[Run]`** buttons), and Windows Settings / Control Panel shortcuts.
 *   **Dual Package Manager Switcher**: Switch between **Chocolatey** and **Winget** with a single click, plus an update-all button.

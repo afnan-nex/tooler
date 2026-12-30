@@ -80,6 +80,19 @@ pub fn apps_categories() -> Vec<Category> {
                 },
             ],
         },
+        Category {
+            col: 0,
+            title: "Customization",
+            items: vec![ToolItem {
+                name: "BubuOS",
+                action: Action::GitHubRelease {
+                    repo: "Hellomyfriend19/BubuOS",
+                    filename: "install_bubu_os.ps1",
+                    asset_regex: r"setup.*\.exe$|\.exe$",
+                    extract_zip: false,
+                },
+            }],
+        },
         // Column 1
         Category {
             col: 1,
