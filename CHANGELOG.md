@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-30
+
+### Changed
+
+- Replace `eframe`/`egui` with a pure Win32 native Rust GUI (`windows-sys`, double-buffered GDI, native `Segoe UI` ClearType, `DWMWA_USE_IMMERSIVE_DARK_MODE`) to eliminate bundled OpenGL, font, and image-decoder overhead.
+- Enable `opt-level = "z"` and `panic = "abort"` in the release profile for minimal binary size and fast startup on slow internet connections.
+- Reduce `tooler.exe` from 3,678 KB (3.59 MB) to **336 KB** (-91%) and `tooler-setup.exe` from 277 KB to **253 KB**.
+
 ## [3.0.0] - 2026-12-30
 
 ### Added
