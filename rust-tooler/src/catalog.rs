@@ -34,10 +34,16 @@ pub fn apps_categories() -> Vec<Category> {
         Category {
             col: 0,
             title: "About AFNAN",
-            items: vec![ToolItem {
-                name: "Open Portfolio",
-                action: Action::OpenUrl("https://afnan-nex.github.io/portfolio/"),
-            }],
+            items: vec![
+                ToolItem {
+                    name: "Open Portfolio",
+                    action: Action::OpenUrl("https://afnan-nex.github.io/portfolio/"),
+                },
+                ToolItem {
+                    name: "GitHub",
+                    action: Action::OpenUrl("https://github.com/afnan-nex"),
+                },
+            ],
         },
         Category {
             col: 0,

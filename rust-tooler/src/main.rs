@@ -5,7 +5,7 @@ mod exec;
 mod sysinfo;
 
 use catalog::{apps_categories, dev_categories, settings_items, tweak_items, Category, SettingItem, TweakItem};
-use exec::{execute_action, open_url_or_shell, run_upgrade_all, Action, PkgEngine};
+use exec::{execute_action, run_upgrade_all, Action, PkgEngine};
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::process::Command;
@@ -44,7 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.6.1";
+const VERSION: &str = "v3.6.2";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -85,7 +85,6 @@ enum HitAction {
     SwitchTab(ActiveTab),
     OpenSysInfo,
     ToggleSelectAll,
-    OpenGithub,
     ToggleAppCheck(usize, usize),
     ToggleDevCheck(usize, usize),
     RunItem { name: &'static str, action: Action },
@@ -737,10 +736,6 @@ impl AppState {
             }
             HitAction::OpenSysInfo => self.show_sysinfo(),
             HitAction::ToggleSelectAll => self.toggle_select_all(),
-            HitAction::OpenGithub => {
-                open_url_or_shell("https://github.com/afnan-nex", "");
-                self.status = "Opened GitHub".to_string();
-            }
             HitAction::ToggleAppCheck(ci, ii) => {
                 if let Some(pos) = self.checked_apps.iter().position(|x| *x == (ci, ii)) {
                     self.checked_apps.swap_remove(pos);
@@ -988,23 +983,16 @@ impl AppState {
         };
         draw_round_box(hdc, &sbox_r, BG, BORDER, self.s(5));
 
-        // GitHub button (left of search box)
-        let gh_right = sbox_r.left - self.s(12);
-        let gh_r = RECT { left: gh_right - self.s(76), top: (header_h - self.s(28)) / 2, right: gh_right, bottom: (header_h + self.s(28)) / 2 };
-        let gh_hov = self.hover_matches(&gh_r);
-        draw_round_box(hdc, &gh_r, if gh_hov { BTN_HOVER } else { BTN_BG }, if gh_hov { ACCENT } else { BORDER }, self.s(6));
-        draw_text(hdc, "GitHub", &gh_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        self.hits.push(HitBox { rect: gh_r, action: HitAction::OpenGithub });
-
-        // WhatsApp-style double-tick Select All icon button
+        // WhatsApp-style double-tick Select All icon button (next to search box)
         if self.tab != ActiveTab::Tweaks {
-            let sa_right = gh_r.left - self.s(10);
-            let sa_h = gh_r.bottom - gh_r.top;
+            let sa_right = sbox_r.left - self.s(10);
+            let sa_top = (header_h - self.s(28)) / 2;
+            let sa_bot = (header_h + self.s(28)) / 2;
             let sa_r = RECT {
                 left: sa_right - self.s(36),
-                top: gh_r.top,
+                top: sa_top,
                 right: sa_right,
-                bottom: gh_r.bottom,
+                bottom: sa_bot,
             };
             let sa_hov = self.hover_matches(&sa_r);
             let sa_bg = if sa_hov { BTN_HOVER } else { HEADER_BG };
@@ -1023,7 +1011,6 @@ impl AppState {
                 bottom: sa_r.bottom - self.s(3),
             };
             draw_double_tick(hdc, &inner, sa_bg, tick_col);
-            let _ = sa_h;
             self.hits.push(HitBox { rect: sa_r, action: HitAction::ToggleSelectAll });
         }
 
