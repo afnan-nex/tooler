@@ -42,6 +42,10 @@ pub enum Action {
         choco: &'static str,
         winget: &'static str,
     },
+    Choco(&'static str),
+    Winget(&'static str),
+    Npm(&'static str),
+    Npx(&'static str),
     Cmd(&'static str),
     PowerShellScript {
         filename: &'static str,
@@ -56,6 +60,22 @@ pub enum Action {
     GodModeCreate,
     GodModeRemove,
     Ps1Function(&'static str),
+}
+
+const CMD_SUFFIX: &str = " && echo. && echo Press any key to exit . . . && pause >nul && exit";
+
+fn winget_cmd(id: &str) -> String {
+    format!(
+        "winget upgrade --id {id} --exact --silent --accept-source-agreements --accept-package-agreements || winget install --id {id} --exact --silent --accept-source-agreements --accept-package-agreements"
+    )
+}
+
+fn choco_cmd(pkg: &str) -> String {
+    format!("choco upgrade {pkg} -y --force --install-if-not-installed --no-desktop-shortcut --verbose")
+}
+
+fn wrap_install_cmd(name: &str, via: &str, inner: &str) -> String {
+    format!("echo Installing {name} via {via}... && {inner} && echo. && echo {name} installation completed.{CMD_SUFFIX}")
 }
 
 /// Spawns `cmd.exe /k <command_line>` directly in a new console window
@@ -141,22 +161,34 @@ pub fn execute_action(name: &str, action: &Action, engine: PkgEngine) -> String 
     match action {
         Action::Package { choco, winget } => {
             let cmd = if engine == PkgEngine::Winget && !winget.is_empty() {
-                format!(
-                    "echo Installing {name} via Winget ({winget})... && winget install --id {winget} --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
-                )
+                wrap_install_cmd(name, &format!("Winget ({winget})"), &winget_cmd(winget))
             } else if !choco.is_empty() {
-                format!(
-                    "echo Installing {name} via Chocolatey ({choco})... && choco upgrade {choco} -y --force --install-if-not-installed && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
-                )
+                wrap_install_cmd(name, &format!("Chocolatey ({choco})"), &choco_cmd(choco))
             } else if !winget.is_empty() {
-                format!(
-                    "echo Installing {name} via Winget ({winget})... && winget install --id {winget} --exact --silent --accept-source-agreements --accept-package-agreements && echo. && echo {name} installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
-                )
+                wrap_install_cmd(name, &format!("Winget ({winget})"), &winget_cmd(winget))
             } else {
                 return format!("No package ID defined for {name}");
             };
             spawn_cmd_window(&cmd);
             format!("Started {name} ({})", engine.label())
+        }
+        Action::Choco(pkg) => {
+            spawn_cmd_window(&wrap_install_cmd(name, &format!("Chocolatey ({pkg})"), &choco_cmd(pkg)));
+            format!("Started {name} (Choco)")
+        }
+        Action::Winget(id) => {
+            spawn_cmd_window(&wrap_install_cmd(name, &format!("Winget ({id})"), &winget_cmd(id)));
+            format!("Started {name} (Winget)")
+        }
+        Action::Npm(pkg) => {
+            let inner = format!("npm install -g {pkg} --verbose");
+            spawn_cmd_window(&wrap_install_cmd(name, "npm", &inner));
+            format!("Started {name} (npm)")
+        }
+        Action::Npx(pkg) => {
+            let cmd = format!("echo === {name} === && npx --yes {pkg}{CMD_SUFFIX}");
+            spawn_cmd_window(&cmd);
+            format!("Started {name} (npx)")
         }
         Action::Cmd(cmd) => {
             spawn_cmd_window(cmd);

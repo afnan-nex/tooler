@@ -59,10 +59,7 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "pnpm",
                     action: Action::Package { choco: "pnpm", winget: "pnpm.pnpm" },
                 },
-                ToolItem {
-                    name: "Yarn",
-                    action: Action::Cmd("echo Installing Yarn via npm... && npm install -g yarn && echo. && echo Yarn installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Yarn", action: Action::Npm("yarn") },
                 ToolItem {
                     name: "Bun",
                     action: Action::Package { choco: "bun", winget: "Oven-sh.Bun" },
@@ -91,10 +88,7 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "WinDirStat", action: Action::Package { choco: "windirstat", winget: "WinDirStat.WinDirStat" } },
                 ToolItem { name: "yt-dlp", action: Action::Package { choco: "yt-dlp", winget: "yt-dlp.yt-dlp" } },
                 ToolItem { name: "ngrok", action: Action::Package { choco: "ngrok", winget: "Ngrok.Ngrok" } },
-                ToolItem {
-                    name: "localtunnel",
-                    action: Action::Cmd("echo Installing localtunnel via npm... use lt --port 3000 to run && npm install -g localtunnel && echo. && echo localtunnel installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "localtunnel", action: Action::Npm("localtunnel") },
                 ToolItem { name: "miniserve", action: Action::Package { choco: "miniserve", winget: "svenstaro.miniserve" } },
                 ToolItem { name: "Edge WebView2 Runtime", action: Action::Package { choco: "webview2-runtime", winget: "Microsoft.EdgeWebView2Runtime" } },
             ],
@@ -147,10 +141,7 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "Sparkle",
                     action: Action::Cmd("powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/Parcoil/Sparkle/v2/get.ps1 | iex\""),
                 },
-                ToolItem {
-                    name: "GHGrab (GitHub Grabber)",
-                    action: Action::Cmd("echo === GHGrab === && npx --yes @ghgrab/ghgrab && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "GHGrab (GitHub Grabber)", action: Action::Npx("@ghgrab/ghgrab") },
                 ToolItem {
                     name: "Tooler Setup",
                     action: Action::Cmd("echo Downloading Setup... && curl.exe -L --retry 3 --retry-delay 2 -o \"%TEMP%\\tooler.exe\" \"https://raw.githubusercontent.com/afnan-nex/tooler/main/cs-binary/tooler.exe\" && if exist \"%TEMP%\\tooler.exe\" ( \"%TEMP%\\tooler.exe\" ) else ( echo Download failed! ) && echo. && echo Press any key to exit . . . && pause >nul && exit"),
@@ -159,10 +150,7 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "VPN",
                     action: Action::Cmd("echo === VPN === && openvpn >nul 2>&1 || choco upgrade openvpn -y --install-if-not-installed --no-desktop-shortcut && curl -L -o vpn-connector.py https://raw.githubusercontent.com/afnan-nex/vpn-connector/main/vpn-connector.py && python -m pip install requests pystray pillow && python vpn-connector.py && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Tor Link",
-                    action: Action::Cmd("echo === TorLink === && npx --yes torlnk && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Tor Link", action: Action::Npx("torlnk") },
                 ToolItem {
                     name: "Tork",
                     action: Action::Cmd("echo Installing Tork...use tork to run && go install github.com/melqtx/tork/cmd/tork@latest && echo. && echo Tork installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
@@ -171,10 +159,7 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "YTDLP Frontend",
                     action: Action::Cmd("echo Downloading and running YTDLP-Frontend... && curl -L -o \"%TEMP%\\YTDLP-Frontend.ps1\" https://raw.githubusercontent.com/afnan-nex/YTDLP-Frontend/main/YTDLP-Frontend.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File \"%TEMP%\\YTDLP-Frontend.ps1\" && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Yoinks",
-                    action: Action::Cmd("echo === Yoinks === && npx --yes yoinks && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Yoinks", action: Action::Npx("yoinks") },
             ],
         },
         Category {
@@ -185,18 +170,12 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "Google Desktop App",
                     action: Action::OpenUrl("https://search.google/google-app/desktop/"),
                 },
-                ToolItem {
-                    name: "LLM-Checker",
-                    action: Action::Cmd("echo Running LLM-Checker Recommendation... && npx --yes llm-checker && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "LLM-Checker", action: Action::Npx("llm-checker") },
                 ToolItem {
                     name: "LLMFit",
                     action: Action::Cmd("echo Installing LLMFit via Scoop... && scoop install llmfit -a && echo. && echo LLMFit installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Ollama",
-                    action: Action::Cmd("echo Installing Ollama... && winget upgrade Ollama.Ollama --silent || winget install Ollama.Ollama --accept-package-agreements --accept-source-agreements --silent && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Ollama", action: Action::Winget("Ollama.Ollama") },
             ],
         },
         // Column 3
@@ -215,26 +194,14 @@ pub fn apps_categories() -> Vec<Category> {
                         script: "Write-Host 'Checking if Winget is already installed...'\nif (Get-Command winget -ErrorAction SilentlyContinue) {\n  Write-Host 'Winget is already installed on your PC.' -ForegroundColor Green\n} else {\n  try {\n    $progressPreference = 'silentlyContinue'\n    Invoke-WebRequest -Uri 'https://aka.ms/getwinget' -OutFile 'winget.msixbundle'\n    Add-AppxPackage 'winget.msixbundle'\n    Remove-Item 'winget.msixbundle' -Force\n    Write-Host 'Winget installed successfully.' -ForegroundColor Green\n  } catch {\n    Write-Host ('Error installing Winget: ' + $_.Exception.Message) -ForegroundColor Red\n  }\n}\nRead-Host 'Press Enter to close'\n",
                     },
                 },
-                ToolItem {
-                    name: "Everything Search",
-                    action: Action::Cmd("echo Installing Everything via Chocolatey... && choco upgrade everything -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo Everything installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "RustDesk",
-                    action: Action::Cmd("echo Installing RustDesk via Chocolatey... && choco upgrade rustdesk -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo RustDesk installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "HiBit Uninstaller",
-                    action: Action::Cmd("echo Installing HiBit Uninstaller via Winget... && winget upgrade HiBitSoftware.HiBitUninstaller --silent || winget install HiBitSoftware.HiBitUninstaller --accept-package-agreements --accept-source-agreements --silent && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Everything Search", action: Action::Choco("everything") },
+                ToolItem { name: "RustDesk", action: Action::Choco("rustdesk") },
+                ToolItem { name: "HiBit Uninstaller", action: Action::Winget("HiBitSoftware.HiBitUninstaller") },
                 ToolItem {
                     name: "Superfile",
                     action: Action::Cmd("echo Installing Superfile... && powershell -ExecutionPolicy Bypass -Command \"Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://superfile.dev/install.ps1'))\" && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Alacritty",
-                    action: Action::Cmd("echo Installing Alacritty via Chocolatey... && choco upgrade alacritty -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo Alacritty installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Alacritty", action: Action::Choco("alacritty") },
                 ToolItem {
                     name: "Windows Terminal",
                     action: Action::Package { choco: "microsoft-windows-terminal", winget: "Microsoft.WindowsTerminal" },
@@ -243,18 +210,9 @@ pub fn apps_categories() -> Vec<Category> {
                     name: "UniGetUI",
                     action: Action::Package { choco: "unigetui", winget: "Devolutions.UniGetUI" },
                 },
-                ToolItem {
-                    name: "Scrcpy GUI",
-                    action: Action::Cmd("echo Installing Scrcpy GUI via Winget... && winget upgrade pizi.scrcpygui --silent || winget install pizi.scrcpygui --accept-package-agreements --accept-source-agreements --silent && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "VC++ Runtimes",
-                    action: Action::Cmd("echo Installing all Visual C++ Runtimes via winget... && winget upgrade -e --id abbodi1406.vcredist --silent || winget install -e --id abbodi1406.vcredist --accept-package-agreements --accept-source-agreements --silent && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "DirectX Runtime",
-                    action: Action::Cmd("echo Installing DirectX End-User Runtime via winget... && winget upgrade -e --id Microsoft.DirectX --silent || winget install -e --id Microsoft.DirectX --accept-package-agreements --accept-source-agreements --silent && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Scrcpy GUI", action: Action::Winget("pizi.scrcpygui") },
+                ToolItem { name: "VC++ Runtimes", action: Action::Winget("abbodi1406.vcredist") },
+                ToolItem { name: "DirectX Runtime", action: Action::Winget("Microsoft.DirectX") },
             ],
         },
         Category {
@@ -330,10 +288,7 @@ pub fn dev_categories() -> Vec<Category> {
                 ToolItem { name: "AntiGravity IDE", action: Action::Package { choco: "antigravity-ide", winget: "Google.Antigravity" } },
                 ToolItem { name: "VS Code", action: Action::Package { choco: "vscode", winget: "Microsoft.VisualStudioCode" } },
                 ToolItem { name: "Zed Editor", action: Action::Package { choco: "zed-editor", winget: "ZedIndustries.Zed" } },
-                ToolItem {
-                    name: "Cursor IDE",
-                    action: Action::Cmd("echo Installing Cursor IDE via Chocolatey... && choco upgrade cursoride -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo Cursor IDE installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Cursor IDE", action: Action::Choco("cursoride") },
                 ToolItem { name: "Android Studio", action: Action::Package { choco: "androidstudio", winget: "Google.AndroidStudio" } },
             ],
         },
@@ -350,26 +305,11 @@ pub fn dev_categories() -> Vec<Category> {
                     name: "Antigravity Manager",
                     action: Action::Cmd("echo Installing Antigravity Manager... && powershell -NoProfile -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/lbjlaq/Antigravity-Manager/main/install.ps1 | iex\" && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Opencode",
-                    action: Action::Cmd("echo Installing Opencode... && npm install -g @opencode/cli --verbose && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "Claude Code",
-                    action: Action::Cmd("echo Installing Claude Code... && npm install -g @anthropic-ai/claude-code --verbose && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "Claude Code Router",
-                    action: Action::Cmd("echo Installing Claude Code Router... && npm install -g @musistudio/claude-code-router && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "Codebuff",
-                    action: Action::Cmd("echo Installing Codebuff... && npm install -g codebuff && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
-                ToolItem {
-                    name: "Omniroute",
-                    action: Action::Cmd("echo Installing Omniroute... && npm install -g omniroute && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Opencode", action: Action::Npm("@opencode/cli") },
+                ToolItem { name: "Claude Code", action: Action::Npm("@anthropic-ai/claude-code") },
+                ToolItem { name: "Claude Code Router", action: Action::Npm("@musistudio/claude-code-router") },
+                ToolItem { name: "Codebuff", action: Action::Npm("codebuff") },
+                ToolItem { name: "Omniroute", action: Action::Npm("omniroute") },
             ],
         },
         // Column 2: Automation
@@ -381,10 +321,7 @@ pub fn dev_categories() -> Vec<Category> {
                     name: "n8n Workflow Automation",
                     action: Action::Cmd("echo Installing n8n Workflow Automation... && npm install -g n8n@latest --verbose && setx NODES_EXCLUDE \"[]\" && setx N8N_UNVERIFIED_PACKAGES_ENABLED \"true\" && setx N8N_RUNNERS_TASK_TIMEOUT \"300\" && setx N8N_COMPRESSION_NODE_MAX_DECOMPRESSED_SIZE_BYTES \"2147483648\" && setx N8N_COMPRESSION_NODE_MAX_ZIP_ENTRIES \"5000\" && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
-                ToolItem {
-                    name: "Google Workspace CLI (GWS)",
-                    action: Action::Cmd("echo Installing Google Workspace CLI... && npm install -g @googleworkspace/cli && echo. && echo Press any key to exit . . . && pause >nul && exit"),
-                },
+                ToolItem { name: "Google Workspace CLI (GWS)", action: Action::Npm("@googleworkspace/cli") },
                 ToolItem {
                     name: "Hermes GUI",
                     action: Action::PowerShellScript {

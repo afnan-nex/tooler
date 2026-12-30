@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-30
+
+### Changed
+
+- Centralize repeated package manager commands into typed `Action::Choco`, `Action::Winget`, `Action::Npm`, and `Action::Npx` helpers in `exec.rs` to shrink `catalog.rs` and binary size.
+- Standardize **Winget** to direct silent upgrade-then-install (`winget upgrade --id {id} --exact --silent --accept-source-agreements --accept-package-agreements || winget install ...`).
+- Standardize **Chocolatey** with `-y --force --install-if-not-installed --no-desktop-shortcut --verbose`.
+- Standardize **npm** with `npm install -g {pkg} --verbose` and **npx** with `npx --yes {pkg}`.
+
 ## [3.2.6] - 2026-12-30
 
 ### Added
