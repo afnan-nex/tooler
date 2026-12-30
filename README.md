@@ -5,7 +5,7 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.3.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.3.0">
+  <img src="https://img.shields.io/badge/version-v3.3.1-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.3.1">
 </p>
 
 ## Quick Start

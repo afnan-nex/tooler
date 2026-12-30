@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.1] - 2026-12-30
+
+### Fixed
+
+- Replace the aliased GDI circle and ClearType-fringed `↑` glyph with a crisp 4×4 supersampled antialiased SDF vector circle and bold rounded-cap up-arrow matching the exact height of the RAM HUD pill.
+
 ## [3.3.0] - 2026-12-30
 
 ### Changed

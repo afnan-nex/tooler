@@ -19,7 +19,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, InvalidateRect,
     RoundRect, SelectObject, SetBkMode, SetTextColor, CLEARTYPE_QUALITY, DEFAULT_CHARSET,
     DEFAULT_PITCH, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
-    FF_DONTCARE, FW_BOLD, FW_HEAVY, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
+    FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
     PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.3.0";
+const VERSION: &str = "v3.3.1";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -108,7 +108,6 @@ struct AppState {
     search_brush: isize,
     font_title: HFONT,
     font_card: HFONT,
-    font_arrow: HFONT,
     font_ui: HFONT,
     font_small: HFONT,
     tab: ActiveTab,
@@ -377,6 +376,85 @@ fn pt_in_rect(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
 }
 
+fn sd_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let pax = px - ax;
+    let pay = py - ay;
+    let bax = bx - ax;
+    let bay = by - ay;
+    let h = ((pax * bax + pay * bay) / (bax * bax + bay * bay)).clamp(0.0, 1.0);
+    let dx = pax - bax * h;
+    let dy = pay - bay * h;
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn blend_rgb(bg: COLORREF, fg: COLORREF, a: f32) -> COLORREF {
+    let a = a.clamp(0.0, 1.0);
+    let br = (bg & 0xFF) as f32;
+    let bgc = ((bg >> 8) & 0xFF) as f32;
+    let bb = ((bg >> 16) & 0xFF) as f32;
+    let fr = (fg & 0xFF) as f32;
+    let fgc = ((fg >> 8) & 0xFF) as f32;
+    let fb = ((fg >> 16) & 0xFF) as f32;
+    let r = (br + (fr - br) * a).round() as u32;
+    let g = (bgc + (fgc - bgc) * a).round() as u32;
+    let b = (bb + (fb - bb) * a).round() as u32;
+    r | (g << 8) | (b << 16)
+}
+
+/// Draws a silky-smooth antialiased circle with a bold rounded-cap up-arrow
+/// using 4×4 supersampled SDF rendering (zero dependencies, zero jagged edges).
+fn draw_update_arrow(
+    hdc: HDC,
+    r: &RECT,
+    bg_color: COLORREF,
+    circle_color: COLORREF,
+    arrow_color: COLORREF,
+) {
+    let w = (r.right - r.left).max(1);
+    let h = (r.bottom - r.top).max(1);
+    let size = w.min(h) as f32;
+    let half = size * 0.5;
+    let cx = w as f32 * 0.5;
+    let cy = h as f32 * 0.5;
+
+    for py in 0..h {
+        for px in 0..w {
+            let mut cr = 0.0f32;
+            let mut cg = 0.0f32;
+            let mut cb = 0.0f32;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let fx = (px as f32 + (sx as f32 + 0.5) * 0.25 - cx) / half;
+                    let fy = (py as f32 + (sy as f32 + 0.5) * 0.25 - cy) / half;
+                    let d_circle = (fx * fx + fy * fy).sqrt();
+                    let col = if d_circle <= 0.96 {
+                        let d_stem = sd_segment(fx, fy, 0.0, 0.45, 0.0, -0.34);
+                        let d_left = sd_segment(fx, fy, 0.0, -0.36, -0.37, 0.02);
+                        let d_right = sd_segment(fx, fy, 0.0, -0.36, 0.37, 0.02);
+                        let d_arrow = d_stem.min(d_left).min(d_right);
+                        if d_arrow <= 0.145 {
+                            arrow_color
+                        } else {
+                            circle_color
+                        }
+                    } else {
+                        bg_color
+                    };
+                    cr += (col & 0xFF) as f32;
+                    cg += ((col >> 8) & 0xFF) as f32;
+                    cb += ((col >> 16) & 0xFF) as f32;
+                }
+            }
+            let out = ((cr / 16.0).round() as u32)
+                | (((cg / 16.0).round() as u32) << 8)
+                | (((cb / 16.0).round() as u32) << 16);
+            unsafe {
+                windows_sys::Win32::Graphics::Gdi::SetPixelV(hdc, r.left + px, r.top + py, out);
+            }
+        }
+    }
+}
+
 impl AppState {
     fn new(hwnd: HWND, beta: bool) -> Self {
         let ram = get_ram_stats();
@@ -387,7 +465,6 @@ impl AppState {
             search_brush,
             font_title: make_font(19, FW_BOLD as i32),
             font_card: make_font(13, FW_BOLD as i32),
-            font_arrow: make_font(16, FW_HEAVY as i32),
             font_ui: make_font(12, FW_NORMAL as i32),
             font_small: make_font(10, FW_SEMIBOLD as i32),
             tab: ActiveTab::Apps,
@@ -442,13 +519,11 @@ impl AppState {
         unsafe {
             DeleteObject(self.font_title as _);
             DeleteObject(self.font_card as _);
-            DeleteObject(self.font_arrow as _);
             DeleteObject(self.font_ui as _);
             DeleteObject(self.font_small as _);
         }
         self.font_title = make_font(self.s(19), FW_BOLD as i32);
         self.font_card = make_font(self.s(13), FW_BOLD as i32);
-        self.font_arrow = make_font(self.s(16), FW_HEAVY as i32);
         self.font_ui = make_font(self.s(12), FW_NORMAL as i32);
         self.font_small = make_font(self.s(10), FW_SEMIBOLD as i32);
         if !self.search_hwnd.is_null() {
@@ -837,7 +912,7 @@ impl AppState {
         draw_text(hdc, &hud_txt, &hud_r, TEXT, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: hud_r, action: HitAction::OpenSysInfo });
 
-        // Compact extra-bold arrow Update button matching the exact height of the RAM HUD pill
+        // Smooth antialiased SDF circle + bold rounded-cap up-arrow matching RAM HUD pill height
         if self.update_available.is_some() {
             let h_sz = hud_r.bottom - hud_r.top;
             let upd_pill = RECT {
@@ -847,8 +922,8 @@ impl AppState {
                 bottom: hud_r.bottom,
             };
             let hov = self.hover_matches(&upd_pill);
-            draw_round_box(hdc, &upd_pill, ACCENT, if hov { TEXT } else { ACCENT }, h_sz);
-            draw_text(hdc, "↑", &upd_pill, BG, self.font_arrow, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            let circle_col = if hov { blend_rgb(ACCENT, TEXT, 0.22) } else { ACCENT };
+            draw_update_arrow(hdc, &upd_pill, HEADER_BG, circle_col, BG);
             self.hits.push(HitBox { rect: upd_pill, action: HitAction::TriggerUpdate });
         }
 
