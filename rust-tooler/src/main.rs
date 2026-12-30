@@ -24,27 +24,33 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::Controls::SetScrollInfo;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+use windows_sys::Win32::UI::HiDpi::{
+    GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect, GetMessageW, GetWindowTextW,
-    LoadCursorW, MessageBoxW, PostQuitMessage, RegisterClassW, SetTimer,
+    LoadCursorW, LoadImageW, MessageBoxW, PostQuitMessage, RegisterClassW, SendMessageW, SetTimer,
     SetWindowPos, ShowWindow, TranslateMessage, CREATESTRUCTW, CW_USEDEFAULT, EN_CHANGE,
-    ES_AUTOHSCROLL, GWLP_USERDATA, IDC_ARROW, MB_ICONINFORMATION, MB_OK, MSG, SB_BOTTOM,
-    SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP,
-    SB_VERT, SCROLLINFO, SIF_ALL, SWP_NOZORDER, SW_SHOW, WM_COMMAND, WM_CREATE, WM_CTLCOLOREDIT,
-    WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_PAINT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN,
-    WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    ES_AUTOHSCROLL, GWLP_USERDATA, ICON_BIG, ICON_SMALL, IDC_ARROW, IMAGE_ICON, LR_DEFAULTSIZE,
+    LR_LOADFROMFILE, MB_ICONINFORMATION, MB_OK, MSG, SWP_NOZORDER, SWP_SHOWWINDOW, SW_SHOW,
+    WM_COMMAND, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETFONT, WM_SETICON, WM_SIZE, WM_TIMER,
+    WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE,
 };
-const WM_MOUSELEAVE: u32 = 0x02A3;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW};
+const WM_MOUSELEAVE: u32 = 0x02A3;
+const EM_SETCUEBANNER: u32 = 0x1501;
+const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.1";
+const VERSION: &str = "v3.0.2";
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;
 const ID_TIMER_RAM: usize = 2001;
+const ID_TIMER_SCROLL: usize = 2002;
 
 // Convert RGB -> Win32 COLORREF (0x00BBGGRR)
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
@@ -105,7 +111,14 @@ struct AppState {
     progress: f32,
     ram_hud: String,
     scroll_y: i32,
+    scroll_pos: f64,
+    target_scroll_y: f64,
+    scroll_animating: bool,
     content_h: i32,
+    dragging_scroll: bool,
+    drag_offset_y: i32,
+    thumb_rect: RECT,
+    dpi: u32,
     hover_idx: Option<usize>,
     tracking_mouse: bool,
     apps: Vec<Category>,
@@ -279,7 +292,14 @@ impl AppState {
             progress: 0.0,
             ram_hud: ram.hud_text(),
             scroll_y: 0,
+            scroll_pos: 0.0,
+            target_scroll_y: 0.0,
+            scroll_animating: false,
             content_h: 0,
+            dragging_scroll: false,
+            drag_offset_y: 0,
+            thumb_rect: RECT { left: 0, top: 0, right: 0, bottom: 0 },
+            dpi: 96,
             hover_idx: None,
             tracking_mouse: false,
             apps: apps_categories(),
@@ -302,36 +322,90 @@ impl AppState {
         q.is_empty() || text.to_lowercase().contains(&q)
     }
 
-    fn update_scrollbar(&mut self, view_h: i32) {
+    fn s(&self, px: i32) -> i32 {
+        (px * self.dpi as i32 + 48) / 96
+    }
+
+    fn apply_dpi(&mut self, dpi: u32) {
+        if dpi == 0 || dpi == self.dpi {
+            return;
+        }
+        self.dpi = dpi;
+        unsafe {
+            DeleteObject(self.font_title as _);
+            DeleteObject(self.font_card as _);
+            DeleteObject(self.font_ui as _);
+            DeleteObject(self.font_small as _);
+        }
+        self.font_title = make_font(self.s(19), FW_BOLD as i32);
+        self.font_card = make_font(self.s(13), FW_BOLD as i32);
+        self.font_ui = make_font(self.s(12), FW_NORMAL as i32);
+        self.font_small = make_font(self.s(10), FW_SEMIBOLD as i32);
+        if !self.search_hwnd.is_null() {
+            unsafe {
+                SendMessageW(self.search_hwnd, WM_SETFONT, self.font_ui as usize, 1);
+            }
+        }
+    }
+
+    fn header_h(&self) -> i32 {
+        self.s(HEADER_H)
+    }
+
+    fn footer_h(&self) -> i32 {
+        self.s(FOOTER_H)
+    }
+
+    fn clamp_scroll(&mut self, view_h: i32) {
         let max_scroll = (self.content_h - view_h).max(0);
         if self.scroll_y > max_scroll {
             self.scroll_y = max_scroll;
+            self.scroll_pos = max_scroll as f64;
         }
         if self.scroll_y < 0 {
             self.scroll_y = 0;
+            self.scroll_pos = 0.0;
         }
-        let si = SCROLLINFO {
-            cbSize: std::mem::size_of::<SCROLLINFO>() as u32,
-            fMask: SIF_ALL,
-            nMin: 0,
-            nMax: self.content_h.max(view_h),
-            nPage: view_h.max(1) as u32,
-            nPos: self.scroll_y,
-            nTrackPos: 0,
-        };
-        unsafe {
-            SetScrollInfo(self.hwnd, SB_VERT, &si, 1);
+        if self.target_scroll_y > max_scroll as f64 {
+            self.target_scroll_y = max_scroll as f64;
+        }
+        if self.target_scroll_y < 0.0 {
+            self.target_scroll_y = 0.0;
+        }
+    }
+
+    fn reset_scroll(&mut self) {
+        self.scroll_y = 0;
+        self.scroll_pos = 0.0;
+        self.target_scroll_y = 0.0;
+        self.scroll_animating = false;
+    }
+
+    fn start_scroll_timer(&mut self) {
+        if !self.scroll_animating {
+            self.scroll_animating = true;
+            unsafe {
+                SetTimer(self.hwnd, ID_TIMER_SCROLL, 16, None);
+            }
         }
     }
 
     fn layout_search(&self, width: i32) {
         if !self.search_hwnd.is_null() {
-            let sw = 170;
-            let sh = 26;
-            let sx = width - 16 - sw;
-            let sy = (HEADER_H - sh) / 2;
+            let sw = self.s(164);
+            let sh = self.s(20);
+            let sx = width - self.s(22) - sw;
+            let sy = (self.header_h() - sh) / 2;
             unsafe {
-                SetWindowPos(self.search_hwnd, null_mut(), sx, sy, sw, sh, SWP_NOZORDER);
+                SetWindowPos(
+                    self.search_hwnd,
+                    null_mut(),
+                    sx,
+                    sy,
+                    sw,
+                    sh,
+                    SWP_NOZORDER | SWP_SHOWWINDOW,
+                );
             }
         }
     }
@@ -426,7 +500,7 @@ impl AppState {
             HitAction::SwitchTab(t) => {
                 self.tab = t;
                 self.select_all = false;
-                self.scroll_y = 0;
+                self.reset_scroll();
             }
             HitAction::OpenSysInfo => self.show_sysinfo(),
             HitAction::ToggleSelectAll => self.toggle_select_all(),
@@ -467,33 +541,62 @@ impl AppState {
     fn paint(&mut self, hdc: HDC, w: i32, h: i32) {
         self.hits.clear();
 
+        let header_h = self.header_h();
+        let footer_h = self.footer_h();
+        let sb_w = self.s(SCROLLBAR_W);
+        let content_w = (w - sb_w).max(200);
+
         // Background
         let full = RECT { left: 0, top: 0, right: w, bottom: h };
         fill_rect(hdc, &full, BG);
 
-        // 1. Scrollable content area (drawn first so header/footer cleanly clip over it)
-        let body_top = HEADER_H;
-        let body_bottom = h - FOOTER_H;
+        // 1. Scrollable content area
+        let body_top = header_h;
+        let body_bottom = h - footer_h;
         let view_h = (body_bottom - body_top).max(1);
 
         match self.tab {
-            ActiveTab::Apps => self.paint_columns(hdc, w, body_top, body_bottom, false),
-            ActiveTab::Dev => self.paint_columns(hdc, w, body_top, body_bottom, true),
-            ActiveTab::Tweaks => self.paint_tweaks(hdc, w, body_top, body_bottom),
+            ActiveTab::Apps => self.paint_columns(hdc, content_w, body_top, body_bottom, false),
+            ActiveTab::Dev => self.paint_columns(hdc, content_w, body_top, body_bottom, true),
+            ActiveTab::Tweaks => self.paint_tweaks(hdc, content_w, body_top, body_bottom),
         }
-        self.update_scrollbar(view_h);
+        self.clamp_scroll(view_h);
+
+        // Custom dark-theme vertical scrollbar
+        let track_r = RECT { left: w - sb_w, top: body_top, right: w, bottom: body_bottom };
+        fill_rect(hdc, &track_r, BG);
+        if self.content_h > view_h {
+            let track_h = view_h;
+            let thumb_h = ((view_h as f64 / self.content_h as f64) * track_h as f64)
+                .round()
+                .max(self.s(28) as f64) as i32;
+            let max_scroll = (self.content_h - view_h).max(1);
+            let max_thumb_y = (track_h - thumb_h).max(1);
+            let thumb_y = body_top + ((self.scroll_y as f64 / max_scroll as f64) * max_thumb_y as f64).round() as i32;
+            let tr = RECT {
+                left: w - sb_w + 2,
+                top: thumb_y + 2,
+                right: w - 2,
+                bottom: (thumb_y + thumb_h - 2).min(body_bottom - 2),
+            };
+            self.thumb_rect = tr;
+            let col = if self.dragging_scroll { ACCENT } else { BORDER };
+            draw_round_box(hdc, &tr, col, col, self.s(4));
+        } else {
+            self.thumb_rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        }
 
         // 2. Header bar
-        let header = RECT { left: 0, top: 0, right: w, bottom: HEADER_H };
+        let header = RECT { left: 0, top: 0, right: w, bottom: header_h };
         fill_rect(hdc, &header, HEADER_BG);
-        let hline = RECT { left: 0, top: HEADER_H - 1, right: w, bottom: HEADER_H };
+        let hline = RECT { left: 0, top: header_h - 1, right: w, bottom: header_h };
         fill_rect(hdc, &hline, BORDER);
 
         let title = if self.beta { "Tooler Beta" } else { "Tooler" };
-        let title_r = RECT { left: 16, top: 8, right: 130, bottom: 36 };
+        let title_r = RECT { left: self.s(16), top: self.s(8), right: self.s(130), bottom: self.s(36) };
         draw_text(hdc, title, &title_r, ACCENT, self.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        let sub_r = RECT { left: 16, top: 38, right: w - 380, bottom: 58 };
+        let sub_r = RECT { left: self.s(16), top: self.s(38), right: w - self.s(380), bottom: self.s(58) };
         draw_text(
             hdc,
             "Check items for batch run   |   Click a button for immediate single execution",
@@ -504,9 +607,9 @@ impl AppState {
         );
 
         // Segmented tabs
-        let pill_x = 128;
-        let pill_r = RECT { left: pill_x, top: 10, right: pill_x + 216, bottom: 38 };
-        draw_round_box(hdc, &pill_r, BG, BORDER, 16);
+        let pill_x = self.s(128);
+        let pill_r = RECT { left: pill_x, top: self.s(10), right: pill_x + self.s(216), bottom: self.s(38) };
+        draw_round_box(hdc, &pill_r, BG, BORDER, self.s(16));
         for (i, (tab, label)) in [
             (ActiveTab::Apps, "Apps"),
             (ActiveTab::Dev, "Dev"),
@@ -515,11 +618,11 @@ impl AppState {
         .iter()
         .enumerate()
         {
-            let tx = pill_x + 3 + (i as i32) * 70;
-            let tr = RECT { left: tx, top: 13, right: tx + 68, bottom: 35 };
+            let tx = pill_x + self.s(3) + (i as i32) * self.s(70);
+            let tr = RECT { left: tx, top: self.s(13), right: tx + self.s(68), bottom: self.s(35) };
             let active = self.tab == *tab;
             if active {
-                draw_round_box(hdc, &tr, ACCENT, ACCENT, 14);
+                draw_round_box(hdc, &tr, ACCENT, ACCENT, self.s(14));
             }
             let tc = if active { BG } else { MUTED };
             draw_text(hdc, label, &tr, tc, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -527,30 +630,40 @@ impl AppState {
         }
 
         // RAM HUD pill
-        let hud_r = RECT { left: pill_x + 228, top: 10, right: pill_x + 372, bottom: 38 };
+        let hud_r = RECT { left: pill_x + self.s(228), top: self.s(10), right: pill_x + self.s(376), bottom: self.s(38) };
         let hud_hover = self.hover_matches(&hud_r);
-        draw_round_box(hdc, &hud_r, if hud_hover { BTN_BG } else { BG }, BORDER, 16);
+        draw_round_box(hdc, &hud_r, if hud_hover { BTN_BG } else { BG }, BORDER, self.s(16));
         let hud_txt = format!("RAM: {}", self.ram_hud);
         draw_text(hdc, &hud_txt, &hud_r, TEXT, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: hud_r, action: HitAction::OpenSysInfo });
 
+        // Crisp rounded border around native Search EDIT control
+        let sbox_r = RECT {
+            left: w - self.s(16) - self.s(176),
+            top: (header_h - self.s(28)) / 2,
+            right: w - self.s(16),
+            bottom: (header_h + self.s(28)) / 2,
+        };
+        draw_round_box(hdc, &sbox_r, BG, BORDER, self.s(5));
+
         // GitHub button (left of search box)
-        let gh_right = w - 16 - 170 - 12;
-        let gh_r = RECT { left: gh_right - 74, top: 19, right: gh_right, bottom: 45 };
-        draw_round_box(hdc, &gh_r, if self.hover_matches(&gh_r) { BTN_HOVER } else { BTN_BG }, BORDER, 6);
+        let gh_right = sbox_r.left - self.s(12);
+        let gh_r = RECT { left: gh_right - self.s(76), top: (header_h - self.s(28)) / 2, right: gh_right, bottom: (header_h + self.s(28)) / 2 };
+        draw_round_box(hdc, &gh_r, if self.hover_matches(&gh_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
         draw_text(hdc, "GitHub", &gh_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: gh_r, action: HitAction::OpenGithub });
 
         // Select All checkbox
         if self.tab != ActiveTab::Tweaks {
-            let sa_right = gh_r.left - 14;
-            let sa_r = RECT { left: sa_right - 88, top: 19, right: sa_right, bottom: 45 };
-            let cb = RECT { left: sa_r.left, top: sa_r.top + 5, right: sa_r.left + 16, bottom: sa_r.top + 21 };
-            draw_round_box(hdc, &cb, if self.select_all { ACCENT } else { BG }, if self.select_all { ACCENT } else { BORDER }, 4);
+            let sa_right = gh_r.left - self.s(14);
+            let sa_r = RECT { left: sa_right - self.s(90), top: (header_h - self.s(26)) / 2, right: sa_right, bottom: (header_h + self.s(26)) / 2 };
+            let cb_sz = self.s(16);
+            let cb = RECT { left: sa_r.left, top: sa_r.top + self.s(5), right: sa_r.left + cb_sz, bottom: sa_r.top + self.s(5) + cb_sz };
+            draw_round_box(hdc, &cb, if self.select_all { ACCENT } else { BG }, if self.select_all { ACCENT } else { BORDER }, self.s(4));
             if self.select_all {
                 draw_text(hdc, "v", &cb, BG, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }
-            let lbl = RECT { left: cb.right + 6, top: sa_r.top, right: sa_r.right, bottom: sa_r.bottom };
+            let lbl = RECT { left: cb.right + self.s(6), top: sa_r.top, right: sa_r.right, bottom: sa_r.bottom };
             draw_text(hdc, "Select All", &lbl, TEXT, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: sa_r, action: HitAction::ToggleSelectAll });
         }
@@ -561,41 +674,42 @@ impl AppState {
         let fline = RECT { left: 0, top: body_bottom, right: w, bottom: body_bottom + 2 };
         fill_rect(hdc, &fline, BORDER);
 
-        let st_r = RECT { left: 14, top: body_bottom + 6, right: w - 410, bottom: h - 10 };
+        let st_r = RECT { left: self.s(14), top: body_bottom + self.s(6), right: w - self.s(415), bottom: h - self.s(8) };
         draw_text(hdc, &self.status, &st_r, MUTED, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
         // Run selected button
-        let run_r = RECT { left: w - 118, top: body_bottom + 9, right: w - 12, bottom: h - 11 };
-        draw_round_box(hdc, &run_r, if self.hover_matches(&run_r) { BTN_HOVER } else { BTN_BG }, BORDER, 6);
+        let run_r = RECT { left: w - self.s(120), top: body_bottom + self.s(9), right: w - self.s(12), bottom: h - self.s(11) };
+        draw_round_box(hdc, &run_r, if self.hover_matches(&run_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
         draw_text(hdc, "Run selected", &run_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: run_r, action: HitAction::RunSelected });
 
         // Update all button
-        let upd_r = RECT { left: run_r.left - 116, top: body_bottom + 9, right: run_r.left - 8, bottom: h - 11 };
-        draw_round_box(hdc, &upd_r, if self.hover_matches(&upd_r) { BTN_HOVER } else { BTN_BG }, BORDER, 6);
+        let upd_r = RECT { left: run_r.left - self.s(118), top: body_bottom + self.s(9), right: run_r.left - self.s(8), bottom: h - self.s(11) };
+        draw_round_box(hdc, &upd_r, if self.hover_matches(&upd_r) { BTN_HOVER } else { BTN_BG }, BORDER, self.s(6));
         draw_text(hdc, self.engine.update_button_label(), &upd_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: upd_r, action: HitAction::UpgradeAll });
 
         // Engine pill
-        let ep_r = RECT { left: upd_r.left - 154, top: body_bottom + 9, right: upd_r.left - 10, bottom: h - 11 };
-        draw_round_box(hdc, &ep_r, BG, BORDER, 14);
+        let ep_r = RECT { left: upd_r.left - self.s(154), top: body_bottom + self.s(9), right: upd_r.left - self.s(10), bottom: h - self.s(11) };
+        draw_round_box(hdc, &ep_r, BG, BORDER, self.s(14));
         for (i, eng) in [PkgEngine::Choco, PkgEngine::Winget].iter().enumerate() {
-            let ex = ep_r.left + 3 + (i as i32) * 69;
-            let er = RECT { left: ex, top: ep_r.top + 3, right: ex + 67, bottom: ep_r.bottom - 3 };
+            let ex = ep_r.left + self.s(3) + (i as i32) * self.s(69);
+            let er = RECT { left: ex, top: ep_r.top + self.s(3), right: ex + self.s(67), bottom: ep_r.bottom - self.s(3) };
             let active = self.engine == *eng;
             if active {
-                draw_round_box(hdc, &er, ACCENT, ACCENT, 12);
+                draw_round_box(hdc, &er, ACCENT, ACCENT, self.s(12));
             }
             draw_text(hdc, eng.label(), &er, if active { BG } else { MUTED }, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: er, action: HitAction::SetEngine(*eng) });
         }
 
         // Progress bar
-        let pbar_bg = RECT { left: 0, top: h - 4, right: w, bottom: h };
+        let pbar_h = self.s(4).max(3);
+        let pbar_bg = RECT { left: 0, top: h - pbar_h, right: w, bottom: h };
         fill_rect(hdc, &pbar_bg, CARD_BG);
         if self.progress > 0.0 {
             let pw = ((w as f32) * self.progress.clamp(0.0, 1.0)) as i32;
-            let pbar_fg = RECT { left: 0, top: h - 4, right: pw, bottom: h };
+            let pbar_fg = RECT { left: 0, top: h - pbar_h, right: pw, bottom: h };
             fill_rect(hdc, &pbar_fg, SUCCESS);
         }
     }
@@ -738,8 +852,7 @@ impl AppState {
                         let dr = RECT { left: pad + 12, top: ry + 22, right: pad + left_w - 150, bottom: ry + 42 };
                         draw_text(hdc, tw.description, &dr, MUTED, self.font_small, DT_LEFT | DT_VCENTER | DT_WORDBREAK | DT_END_ELLIPSIS);
 
-                        let run_right = if tw.off.is_some() { pad + left_w - 76 } else { pad + left_w - 12 };
-                        let run_r = RECT { left: run_right - 56, top: ry + 10, right: run_right, bottom: ry + 34 };
+                        let run_r = RECT { left: pad + left_w - 68, top: ry + 10, right: pad + left_w - 12, bottom: ry + 34 };
                         draw_round_box(hdc, &run_r, ACCENT, ACCENT, 5);
                         draw_text(hdc, "Run", &run_r, BG, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                         self.hits.push(HitBox {
@@ -748,7 +861,7 @@ impl AppState {
                         });
 
                         if let Some(ref off) = tw.off {
-                            let rev_r = RECT { left: pad + left_w - 70, top: ry + 10, right: pad + left_w - 12, bottom: ry + 34 };
+                            let rev_r = RECT { left: run_r.left - 66, top: ry + 10, right: run_r.left - 8, bottom: ry + 34 };
                             let hov = self.hover_matches(&rev_r);
                             draw_round_box(hdc, &rev_r, if hov { BTN_HOVER } else { BTN_BG }, BORDER, 5);
                             draw_text(hdc, "Revert", &rev_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -827,10 +940,45 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             std::mem::size_of::<i32>() as u32,
         );
 
+        // Apply crisp monitor DPI scaling
+        let dpi = GetDpiForWindow(hwnd);
+        if dpi > 0 {
+            (*state).apply_dpi(dpi);
+        }
+
+        // Set window icon (embedded resource ID 1, or Tooler.ico fallback)
+        let hinst = GetModuleHandleW(null());
+        let mut hicon = LoadImageW(hinst, 1 as *const u16, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
+        if hicon.is_null() {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(dir) = exe.parent() {
+                    let ico = dir.join("Tooler.ico");
+                    if ico.exists() {
+                        let wico = to_wide(&ico.to_string_lossy());
+                        hicon = LoadImageW(
+                            null_mut(),
+                            wico.as_ptr(),
+                            IMAGE_ICON,
+                            0,
+                            0,
+                            LR_LOADFROMFILE | LR_DEFAULTSIZE,
+                        );
+                    }
+                }
+            }
+        }
+        if !hicon.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, hicon as isize);
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, hicon as isize);
+        }
+
+        // Dark brush for Search EDIT control matching our rounded search box (BG)
+        DeleteObject((*state).search_brush as _);
+        (*state).search_brush = CreateSolidBrush(BG) as isize;
+
         // Native search Edit control
         let cls = to_wide("EDIT");
         let empty = to_wide("");
-        let hinst = GetModuleHandleW(null());
         let edit = CreateWindowExW(
             0,
             cls.as_ptr(),
@@ -838,28 +986,21 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL as u32,
             0,
             0,
-            170,
-            26,
+            164,
+            20,
             hwnd,
             ID_SEARCH as _,
             hinst,
             null(),
         );
         (*state).search_hwnd = edit;
-        windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW(
-            edit,
-            0x0030, // WM_SETFONT
-            (*state).font_ui as usize,
-            1,
-        );
-        // Set cue banner "Search..."
+        SendMessageW(edit, WM_SETFONT, (*state).font_ui as usize, 1);
         let cue = to_wide("Search...");
-        windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW(
-            edit,
-            0x1501, // EM_SETCUEBANNER
-            1,
-            cue.as_ptr() as isize,
-        );
+        SendMessageW(edit, EM_SETCUEBANNER, 1, cue.as_ptr() as isize);
+
+        let mut rc: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut rc);
+        (*state).layout_search(rc.right - rc.left);
 
         SetTimer(hwnd, ID_TIMER_RAM, 3000, None);
         return 0;
@@ -883,7 +1024,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_CTLCOLOREDIT => {
             let hdc = wparam as HDC;
             SetTextColor(hdc, TEXT);
-            windows_sys::Win32::Graphics::Gdi::SetBkColor(hdc, HEADER_BG);
+            windows_sys::Win32::Graphics::Gdi::SetBkColor(hdc, BG);
             state.search_brush
         }
         WM_COMMAND => {
@@ -893,7 +1034,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 let mut buf = [0u16; 256];
                 let len = GetWindowTextW(state.search_hwnd, buf.as_mut_ptr(), buf.len() as i32);
                 state.search = String::from_utf16_lossy(&buf[..len.max(0) as usize]);
-                state.scroll_y = 0;
+                state.reset_scroll();
                 InvalidateRect(hwnd, null(), 0);
             }
             0
@@ -901,8 +1042,20 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_TIMER => {
             if wparam == ID_TIMER_RAM {
                 state.ram_hud = get_ram_stats().hud_text();
-                let hud_area = RECT { left: 340, top: 0, right: 540, bottom: HEADER_H };
+                let hud_area = RECT { left: state.s(340), top: 0, right: state.s(540), bottom: state.header_h() };
                 InvalidateRect(hwnd, &hud_area, 0);
+            } else if wparam == ID_TIMER_SCROLL {
+                let diff = state.target_scroll_y - state.scroll_pos;
+                if diff.abs() < 0.6 {
+                    state.scroll_pos = state.target_scroll_y;
+                    state.scroll_y = state.scroll_pos.round() as i32;
+                    state.scroll_animating = false;
+                    windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd, ID_TIMER_SCROLL);
+                } else {
+                    state.scroll_pos += diff * 0.24;
+                    state.scroll_y = state.scroll_pos.round() as i32;
+                }
+                InvalidateRect(hwnd, null(), 0);
             }
             0
         }
@@ -919,6 +1072,23 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             let x = (lparam & 0xFFFF) as i16 as i32;
             let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+            if state.dragging_scroll {
+                let mut rc: RECT = std::mem::zeroed();
+                GetClientRect(hwnd, &mut rc);
+                let h = rc.bottom - rc.top;
+                let body_top = state.header_h();
+                let view_h = (h - state.footer_h() - body_top).max(1);
+                let thumb_h = (state.thumb_rect.bottom - state.thumb_rect.top).max(1);
+                let max_thumb_y = (view_h - thumb_h).max(1);
+                let max_scroll = (state.content_h - view_h).max(0);
+                let rel = (y - state.drag_offset_y - body_top).clamp(0, max_thumb_y);
+                let new_y = ((rel as f64 / max_thumb_y as f64) * max_scroll as f64).round();
+                state.scroll_pos = new_y;
+                state.target_scroll_y = new_y;
+                state.scroll_y = new_y as i32;
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
             let new_hover = state.hits.iter().position(|h| pt_in_rect(&h.rect, x, y));
             if new_hover != state.hover_idx {
                 state.hover_idx = new_hover;
@@ -936,32 +1106,35 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_LBUTTONDOWN => {
             let x = (lparam & 0xFFFF) as i16 as i32;
             let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+            if pt_in_rect(&state.thumb_rect, x, y) {
+                state.dragging_scroll = true;
+                state.drag_offset_y = y - state.thumb_rect.top;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
+            }
             if let Some(hit) = state.hits.iter().find(|h| pt_in_rect(&h.rect, x, y)).cloned() {
                 state.handle_click(hit.action);
             }
             0
         }
-        WM_MOUSEWHEEL => {
-            let delta = ((wparam >> 16) & 0xFFFF) as i16 as i32;
-            state.scroll_y -= (delta / 120) * 48;
-            InvalidateRect(hwnd, null(), 0);
+        WM_LBUTTONUP => {
+            if state.dragging_scroll {
+                state.dragging_scroll = false;
+                ReleaseCapture();
+                InvalidateRect(hwnd, null(), 0);
+            }
             0
         }
-        WM_VSCROLL => {
-            let req = (wparam & 0xFFFF) as i32;
-            match req {
-                SB_LINEUP => state.scroll_y -= 32,
-                SB_LINEDOWN => state.scroll_y += 32,
-                SB_PAGEUP => state.scroll_y -= 240,
-                SB_PAGEDOWN => state.scroll_y += 240,
-                SB_TOP => state.scroll_y = 0,
-                SB_BOTTOM => state.scroll_y = state.content_h,
-                SB_THUMBTRACK | SB_THUMBPOSITION => {
-                    state.scroll_y = ((wparam >> 16) & 0xFFFF) as i16 as i32;
-                }
-                _ => {}
-            }
-            InvalidateRect(hwnd, null(), 0);
+        WM_MOUSEWHEEL => {
+            let delta = ((wparam >> 16) & 0xFFFF) as i16 as f64;
+            let mut rc: RECT = std::mem::zeroed();
+            GetClientRect(hwnd, &mut rc);
+            let view_h = ((rc.bottom - rc.top) - state.header_h() - state.footer_h()).max(1);
+            let max_scroll = (state.content_h - view_h).max(0) as f64;
+            let step = (delta / 120.0) * state.s(96) as f64;
+            state.target_scroll_y = (state.target_scroll_y - step).clamp(0.0, max_scroll);
+            state.start_scroll_timer();
             0
         }
         WM_KEYDOWN => {
@@ -1008,11 +1181,16 @@ fn main() {
     let beta = args.iter().any(|a| a.eq_ignore_ascii_case("--beta") || a.eq_ignore_ascii_case("-b"));
 
     unsafe {
+        // Make process Per-Monitor DPI v2 aware so text and UI are razor-sharp
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
         let hinst: HINSTANCE = GetModuleHandleW(null());
         let cls_name = to_wide("ToolerRustWin32");
+        let hicon = LoadImageW(hinst, 1 as *const u16, IMAGE_ICON, 0, 0, LR_DEFAULTSIZE);
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
             hInstance: hinst,
+            hIcon: hicon as _,
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             lpszClassName: cls_name.as_ptr(),
             ..std::mem::zeroed()
@@ -1030,7 +1208,7 @@ fn main() {
             0,
             cls_name.as_ptr(),
             title.as_ptr(),
-            WS_OVERLAPPEDWINDOW | WS_VSCROLL | WS_CLIPCHILDREN,
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             1200,

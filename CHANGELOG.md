@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.2] - 2026-12-30
+
+### Added
+
+- Add smooth interpolated mouse-wheel scrolling driven by a demand-only 60 FPS timer (0% idle CPU).
+- Add custom dark-theme draggable vertical scrollbar matching the app palette (`#12121C` track, `#30304E` thumb, `#63B3ED` active drag).
+
+### Changed
+
+- Swap the **Tweaks** row button order to place **Revert** on the left and **Run** on the right.
+
+### Fixed
+
+- Enable Per-Monitor DPI v2 awareness and DPI-scaled `Segoe UI` ClearType fonts to eliminate blurry text.
+- Fix native search `EDIT` control visibility by laying it out immediately on `WM_CREATE` with a dark background and rounded border box.
+- Load and apply the embedded `Tooler.ico` resource (with file fallback) to the window title bar and taskbar via `WNDCLASSW.hIcon` and `WM_SETICON`.
+
 ## [3.0.1] - 2026-12-30
 
 ### Changed
