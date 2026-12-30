@@ -5,13 +5,13 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.4.1-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.4.1">
+  <img src="https://img.shields.io/badge/version-v3.5.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.5.0">
 </p>
 
 ## Quick Start
 
 ### 🚀 Instant Run (PowerShell)
-Downloads and launches `tooler.exe` (~349 KB):
+Downloads and launches `tooler.exe` (~192 KB):
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ```
@@ -19,7 +19,7 @@ irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ### 💻 Install `tooler.exe` to PATH & Desktop (Recommended)
 
 #### Option 1: One-Liner Installer (PowerShell)
-Downloads and runs `tooler-setup.exe` (~265 KB), adds `tooler` to your `PATH`, and creates Desktop & Start Menu shortcuts:
+Downloads and runs `tooler-setup.exe` (~121 KB), adds `tooler` to your `PATH`, and creates Desktop & Start Menu shortcuts:
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex
 ```
@@ -29,15 +29,15 @@ One-click direct downloads from [`rust-binary/`](rust-binary/):
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe">
-    <img src="https://img.shields.io/badge/Download-tooler.exe_(348_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
+    <img src="https://img.shields.io/badge/Download-tooler.exe_(192_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
   </a>
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler-setup.exe">
-    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(270_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
+    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(121_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
   </a>
 </p>
 
-- **`tooler.exe`** (~349 KB) — Standalone native Windows GUI.
-- **`tooler-setup.exe`** (~265 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
+- **`tooler.exe`** (~192 KB) — Standalone native Windows GUI.
+- **`tooler-setup.exe`** (~121 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
 
 ---
 
@@ -69,7 +69,7 @@ tooler-setup --help       Show help and usage options
 
 ## **Features**
 
-*   **Ultra-Lightweight Native Rust (`~349 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
+*   **Ultra-Lightweight Native Rust (`~192 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
 *   **Modern Dark Slate & Gold Theme**: Crisp `#FCCA12` gold accent on `#45505B` slate surfaces with native Windows dark title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`), Per-Monitor DPI v2 sharp `Segoe UI` ClearType text, and embedded `Tooler.ico`.
 *   **Three Organized Tabs**:
     *   **Apps**: 5-column dashboard for Essentials, Recommended Tools, Other Apps, Run Scripts, AI in PC, System Tools (including Windows Terminal, WSL, Winget, Everything, Alacritty, VC++ Runtimes, etc.), Productivity Apps, and Win Tools.

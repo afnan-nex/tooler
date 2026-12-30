@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0] - 2026-12-30
+
+### Changed
+
+- Build release binaries with pinned Rust nightly (`nightly-2026-12-15`) using `-Z build-std=std,panic_abort` and `-Zunstable-options -Cpanic=immediate-abort` to compile a stripped-down standard library.
+- Slash **`tooler.exe`** from 347.5 KB to **192 KB** (-45%; **-94.8% vs v3.0.0's 3.59 MB**) and **`tooler-setup.exe`** from 269.5 KB to **120.5 KB** (-55%), with zero UPX packing or AV false positives.
+
 ## [3.4.1] - 2026-12-30
 
 ### Changed

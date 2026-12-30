@@ -13,11 +13,11 @@
 | Path | Status | Description |
 | --- | --- | --- |
 | `rust-tooler/` | **Active** | Pure Win32 Rust source (`Cargo.toml`, `build.rs`, `src/main.rs`, `src/setup_main.rs`, `src/catalog.rs`, `src/exec.rs`, `src/sysinfo.rs`). |
-| `rust-binary/` | **Active** | Release Windows executables: `tooler.exe` (**~351 KB**) and `tooler-setup.exe` (**~267 KB**). |
+| `rust-binary/` | **Active** | Release Windows executables: `tooler.exe` (**~192 KB**) and `tooler-setup.exe` (**~121 KB**). |
 | `latest.yml` | **Active** | Auto-update manifest (`version`, `tooler_url`, `setup_url`). |
 | `run.ps1` | **Active** | One-liner launcher — always fetches latest `tooler.exe` via `latest.yml` (uses local `rust-binary/` when run inside repo). |
 | `install.ps1` | **Active** | One-liner installer & updater — stops `tooler.exe`, downloads latest `tooler-setup.exe`, and runs `--update`. |
-| `CHANGELOG.md` | **Active** | Release history in Keep a Changelog + SemVer format (latest: `v3.2.3`). |
+| `CHANGELOG.md` | **Active** | Release history in Keep a Changelog + SemVer format (latest: `v3.5.0`). |
 | `README.md` | **Active** | User documentation with version badge and direct `rust-binary/` download buttons under Option 2. |
 | `previous-ps1-scripts/` | **Archived** | Legacy PowerShell scripts (`tooler.ps1`, `tooler-beta.ps1`, `tools-installer.ps1`). |
 | `cs-binary/` | **Deprecated** | Legacy C# launcher. Development stopped; future work is in Rust. |
@@ -51,9 +51,10 @@
 ## Build & Release
 ```powershell
 Set-Location rust-tooler
-cargo build --release
-Copy-Item target\release\tooler.exe ..\rust-binary\tooler.exe -Force
-Copy-Item target\release\tooler-setup.exe ..\rust-binary\tooler-setup.exe -Force
+$env:RUSTFLAGS = "-Zunstable-options -Cpanic=immediate-abort"
+cargo +nightly-2026-12-15 build -Z build-std=std,panic_abort --target x86_64-pc-windows-msvc --release
+Copy-Item target\x86_64-pc-windows-msvc\release\tooler.exe ..\rust-binary\tooler.exe -Force
+Copy-Item target\x86_64-pc-windows-msvc\release\tooler-setup.exe ..\rust-binary\tooler-setup.exe -Force
 ```
 When releasing a new version (or whenever the program is fixed or updated):
 1. Bump version in `rust-tooler/Cargo.toml`, `rust-tooler/src/main.rs`, `rust-tooler/src/setup_main.rs`, and `latest.yml`.
