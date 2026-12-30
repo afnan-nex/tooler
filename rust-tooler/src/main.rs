@@ -6,7 +6,6 @@ mod sysinfo;
 
 use catalog::{apps_categories, dev_categories, settings_items, tweak_items, Category, SettingItem, TweakItem};
 use exec::{execute_action, open_url_or_shell, run_upgrade_all, Action, PkgEngine};
-use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::process::Command;
@@ -45,7 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.4.0";
+const VERSION: &str = "v3.4.1";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -134,8 +133,8 @@ struct AppState {
     dev: Vec<Category>,
     tweaks: Vec<TweakItem>,
     settings: Vec<SettingItem>,
-    checked_apps: HashSet<(usize, usize)>,
-    checked_dev: HashSet<(usize, usize)>,
+    checked_apps: Vec<(usize, usize)>,
+    checked_dev: Vec<(usize, usize)>,
     select_all: bool,
     hits: Vec<HitBox>,
 }
@@ -491,8 +490,8 @@ impl AppState {
             dev: dev_categories(),
             tweaks: tweak_items(),
             settings: settings_items(),
-            checked_apps: HashSet::new(),
-            checked_dev: HashSet::new(),
+            checked_apps: Vec::new(),
+            checked_dev: Vec::new(),
             select_all: false,
             hits: Vec::new(),
         }
@@ -633,8 +632,10 @@ impl AppState {
                 if self.select_all {
                     for (ci, cat) in self.apps.iter().enumerate() {
                         for (ii, item) in cat.items.iter().enumerate() {
-                            if self.matches(item.name) || self.matches(cat.title) {
-                                self.checked_apps.insert((ci, ii));
+                            if (self.matches(item.name) || self.matches(cat.title))
+                                && !self.checked_apps.contains(&(ci, ii))
+                            {
+                                self.checked_apps.push((ci, ii));
                             }
                         }
                     }
@@ -646,8 +647,10 @@ impl AppState {
                 if self.select_all {
                     for (ci, cat) in self.dev.iter().enumerate() {
                         for (ii, item) in cat.items.iter().enumerate() {
-                            if self.matches(item.name) || self.matches(cat.title) {
-                                self.checked_dev.insert((ci, ii));
+                            if (self.matches(item.name) || self.matches(cat.title))
+                                && !self.checked_dev.contains(&(ci, ii))
+                            {
+                                self.checked_dev.push((ci, ii));
                             }
                         }
                     }
@@ -694,13 +697,17 @@ impl AppState {
                 self.status = "Opened GitHub".to_string();
             }
             HitAction::ToggleAppCheck(ci, ii) => {
-                if !self.checked_apps.remove(&(ci, ii)) {
-                    self.checked_apps.insert((ci, ii));
+                if let Some(pos) = self.checked_apps.iter().position(|x| *x == (ci, ii)) {
+                    self.checked_apps.swap_remove(pos);
+                } else {
+                    self.checked_apps.push((ci, ii));
                 }
             }
             HitAction::ToggleDevCheck(ci, ii) => {
-                if !self.checked_dev.remove(&(ci, ii)) {
-                    self.checked_dev.insert((ci, ii));
+                if let Some(pos) = self.checked_dev.iter().position(|x| *x == (ci, ii)) {
+                    self.checked_dev.swap_remove(pos);
+                } else {
+                    self.checked_dev.push((ci, ii));
                 }
             }
             HitAction::RunItem { name, action } => {

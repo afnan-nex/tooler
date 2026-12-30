@@ -5,7 +5,7 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.4.0-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.4.0">
+  <img src="https://img.shields.io/badge/version-v3.4.1-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.4.1">
 </p>
 
 ## Quick Start
@@ -29,10 +29,10 @@ One-click direct downloads from [`rust-binary/`](rust-binary/):
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe">
-    <img src="https://img.shields.io/badge/Download-tooler.exe_(349_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
+    <img src="https://img.shields.io/badge/Download-tooler.exe_(348_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
   </a>
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler-setup.exe">
-    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(265_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
+    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(270_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
   </a>
 </p>
 

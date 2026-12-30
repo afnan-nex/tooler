@@ -199,9 +199,11 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "HiBit Uninstaller", action: Action::Winget("HiBitSoftware.HiBitUninstaller") },
                 ToolItem {
                     name: "Rusty Files",
-                    action: Action::PowerShellScript {
+                    action: Action::GitHubRelease {
+                        repo: "gelenmedya/rustyfiles",
                         filename: "install_rustyfiles.ps1",
-                        script: "Write-Host '=== Installing RustyFiles ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\ntry {\n  $api = Invoke-RestMethod 'https://api.github.com/repos/gelenmedya/rustyfiles/releases/latest'\n  $asset = $api.assets | Where-Object { $_.name -match 'x64.*\\.(exe|msi)$|setup.*\\.(exe|msi)$|\\.(exe|msi)$' } | Select-Object -First 1\n  if ($asset) {\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    Start-Process $tmp\n  } else {\n    Start-Process 'https://github.com/gelenmedya/rustyfiles/releases/latest'\n  }\n} catch {\n  Start-Process 'https://github.com/gelenmedya/rustyfiles/releases/latest'\n}\nRead-Host 'Press Enter to close'\n",
+                        asset_regex: r"x64.*\.(exe|msi)$|setup.*\.(exe|msi)$|\.(exe|msi)$",
+                        extract_zip: false,
                     },
                 },
                 ToolItem {
@@ -233,9 +235,11 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "Chrome", action: Action::Package { choco: "googlechrome", winget: "Google.Chrome" } },
                 ToolItem {
                     name: "Sanderling Browser",
-                    action: Action::PowerShellScript {
+                    action: Action::GitHubRelease {
+                        repo: "sanderlingbrowser/sanderling",
                         filename: "install_sanderling.ps1",
-                        script: "Write-Host '=== Installing Sanderling Browser ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\ntry {\n  $api = Invoke-RestMethod 'https://api.github.com/repos/sanderlingbrowser/sanderling/releases/latest'\n  $asset = $api.assets | Where-Object { $_.name -match 'windows.*\\.(exe|msi|zip)$|x64.*\\.(exe|msi|zip)$|\\.(exe|msi)$' } | Select-Object -First 1\n  if ($asset) {\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    if ($asset.name -match '\\.zip$') { Start-Process explorer.exe -ArgumentList ('/select,\"' + $tmp + '\"') } else { Start-Process $tmp }\n  } else {\n    Start-Process 'https://github.com/sanderlingbrowser/sanderling/releases/latest'\n  }\n} catch {\n  Start-Process 'https://github.com/sanderlingbrowser/sanderling/releases/latest'\n}\nRead-Host 'Press Enter to close'\n",
+                        asset_regex: r"windows.*\.(exe|msi|zip)$|x64.*\.(exe|msi|zip)$|\.(exe|msi)$",
+                        extract_zip: true,
                     },
                 },
                 ToolItem { name: "Zen Browser", action: Action::Package { choco: "zen-browser", winget: "Zen-Team.Zen-Browser" } },
@@ -339,9 +343,11 @@ pub fn dev_categories() -> Vec<Category> {
                 ToolItem { name: "Google Workspace CLI (GWS)", action: Action::Npm("@googleworkspace/cli") },
                 ToolItem {
                     name: "Hermes GUI",
-                    action: Action::PowerShellScript {
+                    action: Action::GitHubRelease {
+                        repo: "NousResearch/hermes-agent",
                         filename: "install_hermes_gui.ps1",
-                        script: "Write-Host '=== Installing Hermes Desktop GUI ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\ntry {\n  $api = Invoke-RestMethod 'https://api.github.com/repos/NousResearch/hermes-agent/releases/latest'\n  $asset = $api.assets | Where-Object { $_.name -match '\\.exe$' } | Select-Object -First 1\n  if ($asset) {\n    $tmp = Join-Path $env:TEMP $asset.name\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp\n    Start-Process $tmp\n  } else {\n    Start-Process 'https://hermes-agent.nousresearch.com/desktop'\n  }\n} catch {\n  Start-Process 'https://hermes-agent.nousresearch.com/desktop'\n}\nRead-Host 'Press Enter to close'\n",
+                        asset_regex: r"\.exe$",
+                        extract_zip: false,
                     },
                 },
                 ToolItem {

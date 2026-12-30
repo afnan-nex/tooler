@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.1] - 2026-12-30
+
+### Changed
+
+- Replace `HashSet<(usize, usize)>` with `Vec<(usize, usize)>` in `src/main.rs` to drop `HashMap`/SipHash overhead.
+- Add MSVC size-optimization linker flags (`/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`, `/MERGE:.rdata=.text`) in `.cargo/config.toml`.
+- Add `Action::GitHubRelease` in `src/exec.rs` and deduplicate the Rusty Files, Sanderling Browser, and Hermes GUI installer scripts.
+- Shrink `tooler.exe` from 352.5 KB to **347.5 KB** and `tooler-setup.exe` from 270.5 KB to **269.5 KB**.
+
 ## [3.4.0] - 2026-12-30
 
 ### Added

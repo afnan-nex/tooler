@@ -1,6 +1,6 @@
 [package]
 name = "tooler"
-version = "3.4.0"
+version = "3.4.1"
 edition = "2021"
 authors = ["AFNAN"]
 description = "Ultra-lightweight native Windows Utility & Tool Installer in Rust"
