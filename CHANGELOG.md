@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.7] - 2026-12-31
+
+### Fixed
+
+- Ensure `%LOCALAPPDATA%\Microsoft\WindowsApps` is prepended to `PATH` when invoking `winget` (both per-package installs/upgrades and **winget update**) so `'winget' is not recognized` no longer occurs when launched from a stripped/fresh environment.
+
 ## [3.6.6] - 2026-12-30
 
 ### Removed

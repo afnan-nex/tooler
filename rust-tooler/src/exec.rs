@@ -69,10 +69,11 @@ pub enum Action {
 }
 
 const CMD_SUFFIX: &str = " && echo. && echo Press any key to exit . . . && pause >nul && exit";
+const WINGET_PATH_FIX: &str = "(if exist \"%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget.exe\" set \"PATH=%LOCALAPPDATA%\\Microsoft\\WindowsApps;%PATH%\") & ";
 
 fn winget_cmd(id: &str) -> String {
     format!(
-        "winget upgrade --id {id} --exact --silent --accept-source-agreements --accept-package-agreements || winget install --id {id} --exact --silent --accept-source-agreements --accept-package-agreements"
+        "{WINGET_PATH_FIX}(winget upgrade --id {id} --exact --silent --accept-source-agreements --accept-package-agreements || winget install --id {id} --exact --silent --accept-source-agreements --accept-package-agreements)"
     )
 }
 
@@ -290,12 +291,14 @@ pub fn execute_action(name: &str, action: &Action, engine: PkgEngine) -> String 
 pub fn run_upgrade_all(engine: PkgEngine) -> String {
     let cmd = match engine {
         PkgEngine::Choco => {
-            "echo Upgrading all Chocolatey packages... && choco upgrade all -y && echo. && echo Chocolatey upgrade completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+            "echo Upgrading all Chocolatey packages... && choco upgrade all -y && echo. && echo Chocolatey upgrade completed. && echo. && echo Press any key to exit . . . && pause >nul && exit".to_string()
         }
         PkgEngine::Winget => {
-            "echo Upgrading all Winget packages... && winget upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements && echo. && echo Winget upgrade completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"
+            format!(
+                "{WINGET_PATH_FIX}echo Upgrading all Winget packages... && winget upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements && echo. && echo Winget upgrade completed.{CMD_SUFFIX}"
+            )
         }
     };
-    spawn_cmd_window(cmd);
+    spawn_cmd_window(&cmd);
     format!("Started {}", engine.update_button_label())
 }
