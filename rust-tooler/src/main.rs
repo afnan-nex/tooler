@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.2.5";
+const VERSION: &str = "v3.2.6";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;

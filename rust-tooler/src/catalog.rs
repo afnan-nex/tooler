@@ -236,6 +236,10 @@ pub fn apps_categories() -> Vec<Category> {
                     action: Action::Cmd("echo Installing Alacritty via Chocolatey... && choco upgrade alacritty -y --force --install-if-not-installed --no-desktop-shortcut && echo. && echo Alacritty installation completed. && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
                 ToolItem {
+                    name: "Windows Terminal",
+                    action: Action::Package { choco: "microsoft-windows-terminal", winget: "Microsoft.WindowsTerminal" },
+                },
+                ToolItem {
                     name: "UniGetUI",
                     action: Action::Package { choco: "unigetui", winget: "Devolutions.UniGetUI" },
                 },
