@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.5] - 2026-12-30
+
+### Changed
+
+- Render the **`↑`** update button arrow in extra-bold (`FW_HEAVY`, larger size) and size the button to match the exact height of the RAM HUD pill.
+
 ## [3.2.4] - 2026-12-30
 
 ### Fixed

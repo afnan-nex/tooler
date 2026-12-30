@@ -19,7 +19,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, InvalidateRect,
     RoundRect, SelectObject, SetBkMode, SetTextColor, CLEARTYPE_QUALITY, DEFAULT_CHARSET,
     DEFAULT_PITCH, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK,
-    FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
+    FF_DONTCARE, FW_BOLD, FW_HEAVY, FW_NORMAL, FW_SEMIBOLD, HDC, HFONT, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
     PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.2.4";
+const VERSION: &str = "v3.2.5";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -108,6 +108,7 @@ struct AppState {
     search_brush: isize,
     font_title: HFONT,
     font_card: HFONT,
+    font_arrow: HFONT,
     font_ui: HFONT,
     font_small: HFONT,
     tab: ActiveTab,
@@ -386,6 +387,7 @@ impl AppState {
             search_brush,
             font_title: make_font(19, FW_BOLD as i32),
             font_card: make_font(13, FW_BOLD as i32),
+            font_arrow: make_font(16, FW_HEAVY as i32),
             font_ui: make_font(12, FW_NORMAL as i32),
             font_small: make_font(10, FW_SEMIBOLD as i32),
             tab: ActiveTab::Apps,
@@ -440,11 +442,13 @@ impl AppState {
         unsafe {
             DeleteObject(self.font_title as _);
             DeleteObject(self.font_card as _);
+            DeleteObject(self.font_arrow as _);
             DeleteObject(self.font_ui as _);
             DeleteObject(self.font_small as _);
         }
         self.font_title = make_font(self.s(19), FW_BOLD as i32);
         self.font_card = make_font(self.s(13), FW_BOLD as i32);
+        self.font_arrow = make_font(self.s(16), FW_HEAVY as i32);
         self.font_ui = make_font(self.s(12), FW_NORMAL as i32);
         self.font_small = make_font(self.s(10), FW_SEMIBOLD as i32);
         if !self.search_hwnd.is_null() {
@@ -833,12 +837,18 @@ impl AppState {
         draw_text(hdc, &hud_txt, &hud_r, TEXT, self.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         self.hits.push(HitBox { rect: hud_r, action: HitAction::OpenSysInfo });
 
-        // Compact arrow-only Update button when a newer release is available
+        // Compact extra-bold arrow Update button matching the exact height of the RAM HUD pill
         if self.update_available.is_some() {
-            let upd_pill = RECT { left: hud_r.right + self.s(8), top: self.s(10), right: hud_r.right + self.s(36), bottom: self.s(38) };
+            let h_sz = hud_r.bottom - hud_r.top;
+            let upd_pill = RECT {
+                left: hud_r.right + self.s(8),
+                top: hud_r.top,
+                right: hud_r.right + self.s(8) + h_sz,
+                bottom: hud_r.bottom,
+            };
             let hov = self.hover_matches(&upd_pill);
-            draw_round_box(hdc, &upd_pill, ACCENT, if hov { TEXT } else { ACCENT }, self.s(14));
-            draw_text(hdc, "↑", &upd_pill, BG, self.font_card, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_round_box(hdc, &upd_pill, ACCENT, if hov { TEXT } else { ACCENT }, h_sz);
+            draw_text(hdc, "↑", &upd_pill, BG, self.font_arrow, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             self.hits.push(HitBox { rect: upd_pill, action: HitAction::TriggerUpdate });
         }
 
