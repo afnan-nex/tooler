@@ -206,13 +206,13 @@ pub fn execute_action(name: &str, action: &Action, engine: PkgEngine) -> String 
             asset_regex,
             extract_zip,
         } => {
-            let zip_branch = if *extract_zip {
-                "if ($asset.name -match '\\.zip$') { Start-Process explorer.exe -ArgumentList ('/select,\"' + $tmp + '\"') } else { Start-Process $tmp }"
+            let install_branch = if *extract_zip {
+                "if ($asset.name -match '\\.zip$') { Start-Process explorer.exe -ArgumentList ('/select,\"' + $tmp + '\"') } elseif ($asset.name -match '\\.msi$') { Start-Process msiexec.exe -ArgumentList ('/i \"' + $tmp + '\" /qn /norestart') -Wait } else { $inno = [bool](Select-String -Path $tmp -Pattern 'Inno Setup' -SimpleMatch -Quiet -ErrorAction SilentlyContinue); $a = if ($inno) { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' } else { '/S' }; Start-Process $tmp -ArgumentList $a -Wait }"
             } else {
-                "Start-Process $tmp"
+                "if ($asset.name -match '\\.msi$') { Start-Process msiexec.exe -ArgumentList ('/i \"' + $tmp + '\" /qn /norestart') -Wait } else { $inno = [bool](Select-String -Path $tmp -Pattern 'Inno Setup' -SimpleMatch -Quiet -ErrorAction SilentlyContinue); $a = if ($inno) { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' } else { '/S' }; Start-Process $tmp -ArgumentList $a -Wait }"
             };
             let script = format!(
-                "Write-Host '=== Installing {name} ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\n$page = 'https://github.com/{repo}/releases/latest'\ntry {{\n  $api = Invoke-RestMethod 'https://api.github.com/repos/{repo}/releases/latest'\n  $asset = $api.assets | Where-Object {{ $_.name -match '{asset_regex}' }} | Select-Object -First 1\n  if ($asset) {{\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    {zip_branch}\n  }} else {{ Start-Process $page }}\n}} catch {{ Start-Process $page }}\nRead-Host 'Press Enter to close'\n"
+                "Write-Host '=== Installing {name} (Silent) ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\n$page = 'https://github.com/{repo}/releases/latest'\ntry {{\n  $api = Invoke-RestMethod 'https://api.github.com/repos/{repo}/releases/latest'\n  $asset = $api.assets | Where-Object {{ $_.name -match '{asset_regex}' }} | Select-Object -First 1\n  if ($asset) {{\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    Write-Host 'Installing silently...' -ForegroundColor Yellow\n    {install_branch}\n    Write-Host '{name} installation completed.' -ForegroundColor Green\n  }} else {{ Start-Process $page }}\n}} catch {{ Start-Process $page }}\nRead-Host 'Press Enter to close'\n"
             );
             spawn_ps_script(filename, &script);
             format!("Started: {name}")

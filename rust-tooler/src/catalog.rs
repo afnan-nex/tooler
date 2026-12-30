@@ -106,7 +106,15 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "Fast Stone Image", action: Action::Package { choco: "faststone-image-viewer", winget: "FastStone.Viewer" } },
                 ToolItem { name: "Vlc", action: Action::Package { choco: "vlc.install", winget: "VideoLAN.VLC" } },
                 ToolItem { name: "MPC HC", action: Action::Package { choco: "mpc-hc-clsid2", winget: "clsid2.mpc-hc" } },
-                ToolItem { name: "Only Office", action: Action::Package { choco: "onlyoffice-desktopeditors", winget: "ONLYOFFICE.DesktopEditors" } },
+                ToolItem {
+                    name: "Craft Launcher",
+                    action: Action::GitHubRelease {
+                        repo: "storytold/craft-launcher",
+                        filename: "install_craft_launcher.ps1",
+                        asset_regex: r"x64.*\.(exe|msi)$|windows.*\.(exe|msi)$|setup.*\.(exe|msi)$|\.(exe|msi)$",
+                        extract_zip: false,
+                    },
+                },
                 ToolItem { name: "Kdenlive", action: Action::Package { choco: "kdenlive", winget: "KDE.Kdenlive" } },
                 ToolItem { name: "HandBrake", action: Action::Package { choco: "handbrake", winget: "HandBrake.HandBrake" } },
                 ToolItem { name: "Mister Download Manager", action: Action::Winget("AhmedNefzaoui.MisterDownloadManager") },
