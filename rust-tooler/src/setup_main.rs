@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-const VERSION: &str = "v3.2.3";
+const VERSION: &str = "v3.2.4";
 const EXE_NAME: &str = "tooler.exe";
 const SETUP_NAME: &str = "tooler-setup.exe";
 const ICON_NAME: &str = "Tooler.ico";
@@ -116,6 +116,25 @@ fn stop_running_tooler() {
     let _ = Command::new("taskkill.exe")
         .args(["/F", "/IM", EXE_NAME])
         .output();
+    // Wait briefly for Windows to release the executable file lock
+    std::thread::sleep(std::time::Duration::from_millis(600));
+}
+
+fn replace_file_with_retry(src: &Path, dest: &Path) -> Result<(), String> {
+    let mut last_err = String::new();
+    for _ in 0..8 {
+        match fs::copy(src, dest) {
+            Ok(_) => return Ok(()),
+            Err(e) => {
+                last_err = e.to_string();
+                let _ = Command::new("taskkill.exe")
+                    .args(["/F", "/IM", EXE_NAME])
+                    .output();
+                std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+        }
+    }
+    Err(format!("Failed to replace {}: {last_err}", dest.display()))
 }
 
 fn find_local_file(filename: &str) -> Option<PathBuf> {
@@ -342,10 +361,30 @@ fn run_install(system: bool, no_launch: bool, force_update: bool) -> i32 {
     // 1. Download latest or copy local tooler.exe
     print!("[1/4] Installing {EXE_NAME}... ");
     let installed_ok = if force_update {
-        match download_file(&download_url, &target_exe) {
+        let tmp_new = dir.join("tooler.exe.new");
+        let _ = fs::remove_file(&tmp_new);
+        match download_file(&download_url, &tmp_new) {
             Ok(_) => {
-                println!("Done (downloaded latest from GitHub)");
-                true
+                let valid_size = fs::metadata(&tmp_new).map(|m| m.len() > 50_000).unwrap_or(false);
+                if !valid_size {
+                    let _ = fs::remove_file(&tmp_new);
+                    eprintln!("\n  Warning: Downloaded file was too small/invalid.");
+                    false
+                } else {
+                    stop_running_tooler();
+                    match replace_file_with_retry(&tmp_new, &target_exe) {
+                        Ok(_) => {
+                            let _ = fs::remove_file(&tmp_new);
+                            println!("Done (downloaded latest from GitHub)");
+                            true
+                        }
+                        Err(e) => {
+                            let _ = fs::remove_file(&tmp_new);
+                            eprintln!("\n  Warning: {e}");
+                            false
+                        }
+                    }
+                }
             }
             Err(e) => {
                 eprintln!("\n  Warning: {e}");
@@ -358,18 +397,28 @@ fn run_install(system: bool, no_launch: bool, force_update: bool) -> i32 {
 
     if !installed_ok {
         if let Some(local_exe) = find_local_file(EXE_NAME) {
-            if let Err(e) = fs::copy(&local_exe, &target_exe) {
-                println!("FAILED");
-                eprintln!("[ERROR] Could not copy {}: {e}", local_exe.display());
-                return 1;
-            }
-            println!("Done (local: {})", local_exe.display());
-        } else {
-            if let Err(e) = download_file(&download_url, &target_exe) {
+            stop_running_tooler();
+            if let Err(e) = replace_file_with_retry(&local_exe, &target_exe) {
                 println!("FAILED");
                 eprintln!("[ERROR] {e}");
                 return 1;
             }
+            println!("Done (local: {})", local_exe.display());
+        } else {
+            let tmp_new = dir.join("tooler.exe.new");
+            if let Err(e) = download_file(&download_url, &tmp_new) {
+                println!("FAILED");
+                eprintln!("[ERROR] {e}");
+                return 1;
+            }
+            stop_running_tooler();
+            if let Err(e) = replace_file_with_retry(&tmp_new, &target_exe) {
+                let _ = fs::remove_file(&tmp_new);
+                println!("FAILED");
+                eprintln!("[ERROR] {e}");
+                return 1;
+            }
+            let _ = fs::remove_file(&tmp_new);
             println!("Done (downloaded from GitHub)");
         }
     }

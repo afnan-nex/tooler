@@ -45,7 +45,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.2.3";
+const VERSION: &str = "v3.2.4";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -649,24 +649,35 @@ impl AppState {
 
     fn trigger_update(&mut self) {
         self.status = "Starting updater...".to_string();
-        if let Ok(exe) = std::env::current_exe() {
+        let spawned = if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 let setup = dir.join("tooler-setup.exe");
                 if setup.exists() {
-                    let _ = Command::new(setup).args(["--update"]).spawn();
-                    return;
+                    Command::new(setup).args(["--update"]).spawn().is_ok()
+                } else {
+                    false
                 }
+            } else {
+                false
             }
+        } else {
+            false
+        };
+        if !spawned {
+            let _ = Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    "irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex",
+                ])
+                .spawn();
         }
-        let _ = Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                "irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex",
-            ])
-            .spawn();
+        // Close this running instance immediately so the updater can replace tooler.exe cleanly
+        unsafe {
+            PostQuitMessage(0);
+        }
     }
 
     fn single_search_match(&self) -> Option<(&'static str, Action)> {

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.4] - 2026-12-30
+
+### Fixed
+
+- Close the running `tooler.exe` immediately when clicking the **`↑`** update button so the updater can replace the binary cleanly without file-lock conflicts.
+- Download updates to `tooler.exe.new` first, verify file size, wait for `taskkill` lock release, and retry replacement up to 8 times in `tooler-setup.exe` before launching the new version.
+
 ## [3.2.3] - 2026-12-30
 
 ### Changed
