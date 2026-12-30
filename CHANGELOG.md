@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-30
+
+### Added
+
+- Add **Sanderling Browser** in **Apps → Productivity Apps** (downloads latest Windows release from `sanderlingbrowser/sanderling`).
+- Add **RSCode** (`9PM0GW7QB7S5`) above **VS Code** in **Dev → IDE**.
+- Add **Rusty Files** above **Superfile** in **Apps → System Tools** (downloads latest Windows release from `gelenmedya/rustyfiles`).
+
+### Changed
+
+- Replace **IDM** with **Mister Download Manager** (`AhmedNefzaoui.MisterDownloadManager`) in **Apps → Other Apps**.
+- Replace **Ghost Downloader** with **Prism Download Manager** (`FortoGraphy.Prism`) in **Apps → Other Apps**.
+
 ## [3.3.1] - 2026-12-30
 
 ### Fixed

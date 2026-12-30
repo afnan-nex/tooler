@@ -103,8 +103,8 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "Only Office", action: Action::Package { choco: "onlyoffice-desktopeditors", winget: "ONLYOFFICE.DesktopEditors" } },
                 ToolItem { name: "Kdenlive", action: Action::Package { choco: "kdenlive", winget: "KDE.Kdenlive" } },
                 ToolItem { name: "HandBrake", action: Action::Package { choco: "handbrake", winget: "HandBrake.HandBrake" } },
-                ToolItem { name: "IDM", action: Action::Package { choco: "internet-download-manager", winget: "Tonec.InternetDownloadManager" } },
-                ToolItem { name: "Ghost Downloader", action: Action::Package { choco: "ghostdownloader", winget: "XiaoYouChR.GhostDownloader" } },
+                ToolItem { name: "Mister Download Manager", action: Action::Winget("AhmedNefzaoui.MisterDownloadManager") },
+                ToolItem { name: "Prism Download Manager", action: Action::Winget("FortoGraphy.Prism") },
                 ToolItem { name: "Virtual Box", action: Action::Package { choco: "virtualbox", winget: "Oracle.VirtualBox" } },
             ],
         },
@@ -198,6 +198,13 @@ pub fn apps_categories() -> Vec<Category> {
                 ToolItem { name: "RustDesk", action: Action::Choco("rustdesk") },
                 ToolItem { name: "HiBit Uninstaller", action: Action::Winget("HiBitSoftware.HiBitUninstaller") },
                 ToolItem {
+                    name: "Rusty Files",
+                    action: Action::PowerShellScript {
+                        filename: "install_rustyfiles.ps1",
+                        script: "Write-Host '=== Installing RustyFiles ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\ntry {\n  $api = Invoke-RestMethod 'https://api.github.com/repos/gelenmedya/rustyfiles/releases/latest'\n  $asset = $api.assets | Where-Object { $_.name -match 'x64.*\\.(exe|msi)$|setup.*\\.(exe|msi)$|\\.(exe|msi)$' } | Select-Object -First 1\n  if ($asset) {\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    Start-Process $tmp\n  } else {\n    Start-Process 'https://github.com/gelenmedya/rustyfiles/releases/latest'\n  }\n} catch {\n  Start-Process 'https://github.com/gelenmedya/rustyfiles/releases/latest'\n}\nRead-Host 'Press Enter to close'\n",
+                    },
+                },
+                ToolItem {
                     name: "Superfile",
                     action: Action::Cmd("echo Installing Superfile... && powershell -ExecutionPolicy Bypass -Command \"Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://superfile.dev/install.ps1'))\" && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
@@ -224,6 +231,13 @@ pub fn apps_categories() -> Vec<Category> {
                     action: Action::Cmd("echo Downloading Office 365 Setup... && curl.exe -L --retry 3 --retry-delay 2 -o \"%TEMP%\\OfficeSetup.exe\" \"https://c2rsetup.officeapps.live.com/c2r/download.aspx?ProductreleaseID=O365ProPlusRetail&platform=x64&language=en-us&version=O16GA\" && if exist \"%TEMP%\\OfficeSetup.exe\" (echo Launching Office Installer... && start \"\" \"%TEMP%\\OfficeSetup.exe\") else (echo Download failed.) && echo. && echo Press any key to exit . . . && pause >nul && exit"),
                 },
                 ToolItem { name: "Chrome", action: Action::Package { choco: "googlechrome", winget: "Google.Chrome" } },
+                ToolItem {
+                    name: "Sanderling Browser",
+                    action: Action::PowerShellScript {
+                        filename: "install_sanderling.ps1",
+                        script: "Write-Host '=== Installing Sanderling Browser ===' -ForegroundColor Cyan\n[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\ntry {\n  $api = Invoke-RestMethod 'https://api.github.com/repos/sanderlingbrowser/sanderling/releases/latest'\n  $asset = $api.assets | Where-Object { $_.name -match 'windows.*\\.(exe|msi|zip)$|x64.*\\.(exe|msi|zip)$|\\.(exe|msi)$' } | Select-Object -First 1\n  if ($asset) {\n    $tmp = Join-Path $env:TEMP $asset.name\n    Write-Host ('Downloading ' + $asset.name + '...') -ForegroundColor Green\n    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp -UseBasicParsing\n    if ($asset.name -match '\\.zip$') { Start-Process explorer.exe -ArgumentList ('/select,\"' + $tmp + '\"') } else { Start-Process $tmp }\n  } else {\n    Start-Process 'https://github.com/sanderlingbrowser/sanderling/releases/latest'\n  }\n} catch {\n  Start-Process 'https://github.com/sanderlingbrowser/sanderling/releases/latest'\n}\nRead-Host 'Press Enter to close'\n",
+                    },
+                },
                 ToolItem { name: "Zen Browser", action: Action::Package { choco: "zen-browser", winget: "Zen-Team.Zen-Browser" } },
                 ToolItem { name: "OBS Studio", action: Action::Package { choco: "obs-studio", winget: "OBSProject.OBSStudio" } },
                 ToolItem { name: "LocalSend", action: Action::Package { choco: "localsend.install", winget: "LocalSend.LocalSend" } },
@@ -286,6 +300,7 @@ pub fn dev_categories() -> Vec<Category> {
             title: "IDE",
             items: vec![
                 ToolItem { name: "AntiGravity IDE", action: Action::Package { choco: "antigravity-ide", winget: "Google.Antigravity" } },
+                ToolItem { name: "RSCode", action: Action::Winget("9PM0GW7QB7S5") },
                 ToolItem { name: "VS Code", action: Action::Package { choco: "vscode", winget: "Microsoft.VisualStudioCode" } },
                 ToolItem { name: "Zed Editor", action: Action::Package { choco: "zed-editor", winget: "ZedIndustries.Zed" } },
                 ToolItem { name: "Cursor IDE", action: Action::Choco("cursoride") },
