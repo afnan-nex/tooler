@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.2] - 2026-12-30
+
+### Changed
+
+- Replace the wide `Update vX.Y.Z` button with a compact gold **`↓`** arrow button next to the RAM HUD pill when a newer release is available.
+
+### Fixed
+
+- Improve **Tweaks** search filtering and Enter-to-launch to match tweak descriptions and `settings` / `control panel` queries.
+
 ## [3.2.1] - 2026-12-30
 
 ### Fixed

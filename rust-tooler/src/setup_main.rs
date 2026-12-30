@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-const VERSION: &str = "v3.2.1";
+const VERSION: &str = "v3.2.2";
 const EXE_NAME: &str = "tooler.exe";
 const SETUP_NAME: &str = "tooler-setup.exe";
 const ICON_NAME: &str = "Tooler.ico";
