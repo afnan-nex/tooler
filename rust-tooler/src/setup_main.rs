@@ -2,14 +2,51 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
-const VERSION: &str = "v3.0.6";
+const VERSION: &str = "v3.0.7";
 const EXE_NAME: &str = "tooler.exe";
+const SETUP_NAME: &str = "tooler-setup.exe";
 const ICON_NAME: &str = "Tooler.ico";
 const PS1_NAME: &str = "tooler.ps1";
 const GITHUB_RAW_BASE: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main";
+const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
+
+fn cache_bust() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn fetch_text(url: &str) -> Option<String> {
+    let full = format!("{url}?v={}", cache_bust());
+    let out = Command::new("curl.exe")
+        .args(["-L", "-f", "-s", "--max-time", "10", &full])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        Some(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        None
+    }
+}
+
+fn parse_latest_yml(yml: &str) -> (Option<String>, Option<String>) {
+    let mut version = None;
+    let mut tooler_url = None;
+    for line in yml.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("version:") {
+            version = Some(rest.trim().trim_start_matches('v').to_string());
+        } else if let Some(rest) = trimmed.strip_prefix("tooler_url:") {
+            tooler_url = Some(rest.trim().to_string());
+        }
+    }
+    (version, tooler_url)
+}
 
 fn broadcast_env_change() {
     #[cfg(target_os = "windows")]
@@ -29,6 +66,12 @@ fn broadcast_env_change() {
             &mut result,
         );
     }
+}
+
+fn stop_running_tooler() {
+    let _ = Command::new("taskkill.exe")
+        .args(["/F", "/IM", EXE_NAME])
+        .output();
 }
 
 fn find_local_file(filename: &str) -> Option<PathBuf> {
@@ -64,8 +107,9 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         let _ = fs::create_dir_all(parent);
     }
+    let busted = format!("{url}?v={}", cache_bust());
     let status = Command::new("curl.exe")
-        .args(["-L", "--retry", "3", "-s", "-o", &dest.to_string_lossy(), url])
+        .args(["-L", "-f", "--retry", "3", "-s", "-o", &dest.to_string_lossy(), &busted])
         .status()
         .map_err(|e| format!("Failed to invoke curl.exe: {e}"))?;
     if status.success() && dest.exists() {
@@ -179,7 +223,7 @@ fn shortcut_paths(system: bool) -> (Option<PathBuf>, Option<PathBuf>) {
 
 fn print_banner() {
     println!("====================================================");
-    println!("  Tooler {VERSION} Setup (Rust) - Installer & PATH Setup");
+    println!("  Tooler {VERSION} Setup (Rust) - Installer & Updater");
     println!("  by AFNAN (https://github.com/afnan-nex/tooler)");
     println!("====================================================\n");
 }
@@ -188,6 +232,7 @@ fn print_help() {
     print_banner();
     println!("Usage:");
     println!("  tooler-setup              Install Tooler for current user (%LOCALAPPDATA%\\Tooler)");
+    println!("  tooler-setup --update     Check latest.yml on GitHub and download latest tooler.exe");
     println!("  tooler-setup --system     Install system-wide (%ProgramData%\\tooler, needs Admin)");
     println!("  tooler-setup --no-launch  Install without launching tooler.exe afterwards");
     println!("  tooler-setup --uninstall  Remove installed Tooler files, shortcuts, and PATH entry");
@@ -197,6 +242,7 @@ fn print_help() {
 
 fn run_uninstall(system: bool) -> i32 {
     print_banner();
+    stop_running_tooler();
     let dir = install_dir(system);
     println!("[1/3] Removing shortcuts...");
     let (desk, menu) = shortcut_paths(system);
@@ -222,10 +268,11 @@ fn run_uninstall(system: bool) -> i32 {
     0
 }
 
-fn run_install(system: bool, no_launch: bool) -> i32 {
+fn run_install(system: bool, no_launch: bool, force_update: bool) -> i32 {
     print_banner();
     let dir = install_dir(system);
     let target_exe = dir.join(EXE_NAME);
+    let target_setup = dir.join(SETUP_NAME);
     let target_ico = dir.join(ICON_NAME);
     let target_ps1 = dir.join(PS1_NAME);
 
@@ -236,23 +283,61 @@ fn run_install(system: bool, no_launch: bool) -> i32 {
         return 1;
     }
 
-    // 1. Copy/download tooler.exe
+    // Stop any running tooler.exe so we can overwrite it cleanly
+    stop_running_tooler();
+
+    // Check latest.yml on GitHub
+    let (remote_ver, remote_tooler_url) = match fetch_text(LATEST_YML_URL) {
+        Some(yml) => parse_latest_yml(&yml),
+        None => (None, None),
+    };
+    if let Some(ref rv) = remote_ver {
+        println!(">>> Latest version from latest.yml: v{rv}\n");
+    }
+
+    let download_url = remote_tooler_url
+        .unwrap_or_else(|| format!("{GITHUB_RAW_BASE}/rust-binary/{EXE_NAME}"));
+
+    // 1. Download latest or copy local tooler.exe
     print!("[1/4] Installing {EXE_NAME}... ");
-    if let Some(local_exe) = find_local_file(EXE_NAME) {
-        if let Err(e) = fs::copy(&local_exe, &target_exe) {
-            println!("FAILED");
-            eprintln!("[ERROR] Could not copy {}: {e}", local_exe.display());
-            return 1;
+    let installed_ok = if force_update {
+        match download_file(&download_url, &target_exe) {
+            Ok(_) => {
+                println!("Done (downloaded latest from GitHub)");
+                true
+            }
+            Err(e) => {
+                eprintln!("\n  Warning: {e}");
+                false
+            }
         }
-        println!("Done (local: {})", local_exe.display());
     } else {
-        let url = format!("{GITHUB_RAW_BASE}/rust-binary/{EXE_NAME}");
-        if let Err(e) = download_file(&url, &target_exe) {
-            println!("FAILED");
-            eprintln!("[ERROR] {e}");
-            return 1;
+        false
+    };
+
+    if !installed_ok {
+        if let Some(local_exe) = find_local_file(EXE_NAME) {
+            if let Err(e) = fs::copy(&local_exe, &target_exe) {
+                println!("FAILED");
+                eprintln!("[ERROR] Could not copy {}: {e}", local_exe.display());
+                return 1;
+            }
+            println!("Done (local: {})", local_exe.display());
+        } else {
+            if let Err(e) = download_file(&download_url, &target_exe) {
+                println!("FAILED");
+                eprintln!("[ERROR] {e}");
+                return 1;
+            }
+            println!("Done (downloaded from GitHub)");
         }
-        println!("Done (downloaded)");
+    }
+
+    // Keep a copy of tooler-setup.exe inside the install directory
+    if let Ok(cur) = env::current_exe() {
+        if !cur.to_string_lossy().eq_ignore_ascii_case(&target_setup.to_string_lossy()) {
+            let _ = fs::copy(&cur, &target_setup);
+        }
     }
 
     // 2. Copy/download Tooler.ico
@@ -295,9 +380,10 @@ fn run_install(system: bool, no_launch: bool) -> i32 {
     }
     println!("Done");
 
-    println!("\n>>> SUCCESS: Tooler has been installed!");
+    println!("\n>>> SUCCESS: Tooler has been installed/updated!");
     println!("  - Install Path: {}", dir.display());
     println!("  - Command:      Type 'tooler' in any new terminal or Win+R");
+    println!("  - Update:       Type 'tooler --update' anytime");
     println!("  - Shortcuts:    Added to Desktop and Start Menu\n");
 
     if !no_launch && target_exe.exists() {
@@ -326,12 +412,13 @@ fn main() {
 
     let system = lower.iter().any(|a| a == "--system" || a == "--all-users");
     let no_launch = lower.iter().any(|a| a == "--no-launch");
+    let force_update = lower.iter().any(|a| a == "--update" || a == "-u");
     let uninstall = lower.iter().any(|a| a == "--uninstall" || a == "--remove");
 
     let code = if uninstall {
         run_uninstall(system)
     } else {
-        run_install(system, no_launch)
+        run_install(system, no_launch, force_update)
     };
     std::process::exit(code);
 }

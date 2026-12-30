@@ -45,7 +45,7 @@ Copy-Item target\release\tooler.exe ..\rust-binary\tooler.exe -Force
 Copy-Item target\release\tooler-setup.exe ..\rust-binary\tooler-setup.exe -Force
 ```
 When releasing a new version (or whenever the program is fixed or updated):
-1. Bump version in `rust-tooler/Cargo.toml`, `rust-tooler/src/main.rs`, and `rust-tooler/src/setup_main.rs`.
+1. Bump version in `rust-tooler/Cargo.toml`, `rust-tooler/src/main.rs`, `rust-tooler/src/setup_main.rs`, and `latest.yml`.
 2. Update `CHANGELOG.md` (Keep a Changelog + SemVer).
 3. Update `README.md` every time — keep the version badge, direct `rust-binary/` download button labels/sizes, and feature descriptions in sync with the latest version.
 4. Rebuild and copy both binaries to `rust-binary/`.

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.7] - 2026-12-30
+
+### Added
+
+- Add `latest.yml` update manifest at repository root (`version`, `tooler_url`, `setup_url`).
+- Add background `latest.yml` update check on `tooler.exe` startup that notifies in the status bar when a newer release is available.
+- Add `--update` flag to `tooler-setup.exe` to force-download the latest `tooler.exe` from GitHub using `latest.yml` with cache-busting.
+
+### Fixed
+
+- Fix `irm .../install.ps1 | iex` not updating existing installations by stopping running `tooler.exe` instances, reading `latest.yml`, downloading the latest `tooler-setup.exe` with cache-busting, and passing `--update`.
+- Update `tooler --update` to check `latest.yml`, compare semantic versions, and invoke `tooler-setup.exe --update` (or `install.ps1` fallback).
+
 ## [3.0.6] - 2026-12-30
 
 ### Added

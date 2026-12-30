@@ -5,13 +5,13 @@ An ultra-lightweight, blazing-fast **native Rust** Windows GUI utility and tool 
 Built with **pure Win32 Rust** (`windows-sys`) — no Electron, no WebView, no PowerShell GUI overhead, and **zero external runtime dependencies**.
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v3.0.6-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.0.6">
+  <img src="https://img.shields.io/badge/version-v3.0.7-FCCA12.svg?style=for-the-badge&labelColor=45505B" alt="Version 3.0.7">
 </p>
 
 ## Quick Start
 
 ### 🚀 Instant Run (PowerShell)
-Downloads and launches `tooler.exe` (~341 KB):
+Downloads and launches `tooler.exe` (~348 KB):
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ```
@@ -19,7 +19,7 @@ irm https://raw.githubusercontent.com/afnan-nex/tooler/main/run.ps1 | iex
 ### 💻 Install `tooler.exe` to PATH & Desktop (Recommended)
 
 #### Option 1: One-Liner Installer (PowerShell)
-Downloads and runs `tooler-setup.exe` (~253 KB), adds `tooler` to your `PATH`, and creates Desktop & Start Menu shortcuts:
+Downloads and runs `tooler-setup.exe` (~265 KB), adds `tooler` to your `PATH`, and creates Desktop & Start Menu shortcuts:
 ```powershell
 irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex
 ```
@@ -29,15 +29,15 @@ One-click direct downloads from [`rust-binary/`](rust-binary/):
 
 <p align="center">
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe">
-    <img src="https://img.shields.io/badge/Download-tooler.exe_(341_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
+    <img src="https://img.shields.io/badge/Download-tooler.exe_(348_KB)-FCCA12?style=for-the-badge&logo=windows&labelColor=45505B" alt="Download tooler.exe">
   </a>
   <a href="https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler-setup.exe">
-    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(253_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
+    <img src="https://img.shields.io/badge/Download-tooler--setup.exe_(265_KB)-45505B?style=for-the-badge&logo=windows" alt="Download tooler-setup.exe">
   </a>
 </p>
 
-- **`tooler.exe`** (~341 KB) — Standalone native Windows GUI.
-- **`tooler-setup.exe`** (~253 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
+- **`tooler.exe`** (~348 KB) — Standalone native Windows GUI.
+- **`tooler-setup.exe`** (~265 KB) — Installer, `PATH` configurator, shortcut creator, and uninstaller.
 
 ---
 
@@ -48,7 +48,7 @@ Once installed, type **`tooler`** in any Command Prompt, PowerShell window, or W
 ```cmd
 tooler             Launch native Rust Tooler GUI
 tooler --setup     Launch tooler-setup.exe installer
-tooler --update    Download latest tooler.ps1 helper from GitHub
+tooler --update    Check latest.yml on GitHub and update Tooler
 tooler --beta      Launch Tooler in Beta mode
 tooler --version   Show version number
 tooler --help      Show help and usage options
@@ -57,6 +57,7 @@ tooler --help      Show help and usage options
 Installer flags (`tooler-setup.exe`):
 ```cmd
 tooler-setup              Install for current user (%LOCALAPPDATA%\Tooler)
+tooler-setup --update     Check latest.yml and download latest tooler.exe
 tooler-setup --system     Install system-wide (%ProgramData%\tooler, needs Admin)
 tooler-setup --no-launch  Install without launching tooler.exe afterwards
 tooler-setup --uninstall  Remove installed files, shortcuts, and PATH entry
@@ -68,7 +69,7 @@ tooler-setup --help       Show help and usage options
 
 ## **Features**
 
-*   **Ultra-Lightweight Native Rust (`~341 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
+*   **Ultra-Lightweight Native Rust (`~348 KB`)**: Pure Win32 API binary built with `windows-sys` (`opt-level = "z"`, LTO, stripped) — fast to download even on slow internet connections and launches instantaneously.
 *   **Modern Dark Slate & Gold Theme**: Crisp `#FCCA12` gold accent on `#45505B` slate surfaces with native Windows dark title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`), Per-Monitor DPI v2 sharp `Segoe UI` ClearType text, and embedded `Tooler.ico`.
 *   **Three Organized Tabs**:
     *   **Apps**: 5-column dashboard for Essentials, Recommended Tools, Other Apps, Run Scripts, AI in PC, System Tools, Productivity Apps, and Win Tools.
@@ -90,6 +91,7 @@ tooler-setup --help       Show help and usage options
 | [`rust-binary/`](rust-binary/) | **Active** | Prebuilt `tooler.exe` and `tooler-setup.exe` |
 | [`run.ps1`](run.ps1) / [`install.ps1`](install.ps1) | **Active** | One-liner PowerShell wrappers for the Rust binaries |
 | [`CHANGELOG.md`](CHANGELOG.md) | **Active** | Release history (Keep a Changelog + SemVer) |
+| [`latest.yml`](latest.yml) | **Active** | Auto-update manifest checked by `tooler.exe`, `tooler-setup.exe`, and `install.ps1` |
 | [`AGENT.md`](AGENT.md) | **Active** | Repository architecture & contributor guide |
 | [`previous-ps1-scripts/`](previous-ps1-scripts/) | Archived | Legacy PowerShell scripts (`tooler.ps1`, `tooler-beta.ps1`, `tools-installer.ps1`) |
 | [`cs-binary/`](cs-binary/) | Deprecated | Legacy C# launcher (development stopped; moved to Rust) |

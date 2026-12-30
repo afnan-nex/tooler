@@ -45,7 +45,9 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.0.6";
+const VERSION: &str = "v3.0.7";
+const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
+const WM_UPDATE_FOUND: u32 = 0x8001; // WM_APP + 1
 const HEADER_H: i32 = 64;
 const FOOTER_H: i32 = 46;
 const ID_SEARCH: usize = 1001;
@@ -165,6 +167,41 @@ fn attach_parent_console() {
     }
 }
 
+fn parse_semver(v: &str) -> (u32, u32, u32) {
+    let mut parts = v.trim().trim_start_matches('v').split('.');
+    let major = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let minor = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    (major, minor, patch)
+}
+
+fn fetch_latest_yml() -> Option<(String, String)> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let url = format!("{LATEST_YML_URL}?v={ts}");
+    let out = Command::new("curl.exe")
+        .args(["-L", "-f", "-s", "--max-time", "10", &url])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut ver = None;
+    let mut tooler_url = String::from("https://raw.githubusercontent.com/afnan-nex/tooler/main/rust-binary/tooler.exe");
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("version:") {
+            ver = Some(rest.trim().trim_start_matches('v').to_string());
+        } else if let Some(rest) = t.strip_prefix("tooler_url:") {
+            tooler_url = rest.trim().to_string();
+        }
+    }
+    ver.map(|v| (v, tooler_url))
+}
+
 fn handle_cli_args(args: &[String]) -> Option<i32> {
     if args.len() <= 1 {
         return None;
@@ -205,32 +242,40 @@ fn handle_cli_args(args: &[String]) -> Option<i32> {
         }
         "--update" | "-u" => {
             attach_parent_console();
-            println!(">>> Updating Tooler script helper from GitHub...");
-            let dest = std::env::var("LOCALAPPDATA")
-                .map(|p| std::path::PathBuf::from(p).join("Tooler").join("tooler.ps1"))
-                .unwrap_or_else(|_| std::env::temp_dir().join("tooler.ps1"));
-            if let Some(parent) = dest.parent() {
-                let _ = std::fs::create_dir_all(parent);
+            println!(">>> Checking latest.yml on GitHub (current: {VERSION})...");
+            match fetch_latest_yml() {
+                Some((remote_ver, _)) => {
+                    println!(">>> Latest version: v{remote_ver}");
+                    if parse_semver(&remote_ver) <= parse_semver(VERSION) {
+                        println!(">>> Tooler is already up to date.");
+                        return Some(0);
+                    }
+                    println!(">>> Updating Tooler to v{remote_ver}...");
+                }
+                None => {
+                    println!(">>> Could not read latest.yml; attempting direct update...");
+                }
             }
-            let status = Command::new("curl.exe")
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(dir) = exe.parent() {
+                    let setup = dir.join("tooler-setup.exe");
+                    if setup.exists() {
+                        let status = Command::new(setup).args(["--update"]).status();
+                        return Some(if matches!(status, Ok(s) if s.success()) { 0 } else { 1 });
+                    }
+                }
+            }
+            // Fallback: invoke install.ps1 to download & run latest tooler-setup.exe
+            let status = Command::new("powershell.exe")
                 .args([
-                    "-L",
-                    "-s",
-                    "-o",
-                    &dest.to_string_lossy(),
-                    "https://raw.githubusercontent.com/afnan-nex/tooler/main/previous-ps1-scripts/tooler.ps1",
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    "irm https://raw.githubusercontent.com/afnan-nex/tooler/main/install.ps1 | iex",
                 ])
                 .status();
-            match status {
-                Ok(s) if s.success() => {
-                    println!(">>> Updated: {}", dest.display());
-                    Some(0)
-                }
-                _ => {
-                    eprintln!("Error: Could not download update from GitHub.");
-                    Some(1)
-                }
-            }
+            Some(if matches!(status, Ok(s) if s.success()) { 0 } else { 1 })
         }
         _ => None,
     }
@@ -1002,6 +1047,26 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         (*state).layout_search(rc.right - rc.left);
 
         SetTimer(hwnd, ID_TIMER_RAM, 3000, None);
+
+        // Background check against latest.yml for newer releases
+        let hwnd_raw = hwnd as isize;
+        std::thread::spawn(move || {
+            if let Some((remote_ver, _)) = fetch_latest_yml() {
+                if parse_semver(&remote_ver) > parse_semver(VERSION) {
+                    let msg = Box::into_raw(Box::new(format!(
+                        "Update available: v{remote_ver} — run 'tooler --update' or install.ps1"
+                    )));
+                    unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
+                            hwnd_raw as HWND,
+                            WM_UPDATE_FOUND,
+                            0,
+                            msg as isize,
+                        );
+                    }
+                }
+            }
+        });
         return 0;
     }
 
@@ -1160,6 +1225,14 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             DeleteObject(bmp as _);
             DeleteDC(mem_dc);
             EndPaint(hwnd, &ps);
+            0
+        }
+        WM_UPDATE_FOUND => {
+            if lparam != 0 {
+                let msg = Box::from_raw(lparam as *mut String);
+                state.status = *msg;
+                InvalidateRect(hwnd, null(), 0);
+            }
             0
         }
         WM_DESTROY => {
