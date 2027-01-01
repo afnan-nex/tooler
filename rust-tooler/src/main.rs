@@ -44,7 +44,7 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 const EM_SETCUEBANNER: u32 = 0x1501;
 const SCROLLBAR_W: i32 = 10;
 
-const VERSION: &str = "v3.7.0";
+const VERSION: &str = "v3.7.1";
 const LATEST_API_URL: &str = "https://api.github.com/repos/afnan-nex/tooler/releases/latest";
 const LATEST_YML_URL: &str = "https://raw.githubusercontent.com/afnan-nex/tooler/main/latest.yml";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -733,6 +733,18 @@ impl AppState {
                 self.tab = t;
                 self.select_all = false;
                 self.reset_scroll();
+                if !self.search.is_empty() {
+                    self.search.clear();
+                    if !self.search_hwnd.is_null() {
+                        let empty = to_wide("");
+                        unsafe {
+                            windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW(
+                                self.search_hwnd,
+                                empty.as_ptr(),
+                            );
+                        }
+                    }
+                }
             }
             HitAction::OpenSysInfo => self.show_sysinfo(),
             HitAction::ToggleSelectAll => self.toggle_select_all(),
@@ -811,36 +823,30 @@ impl AppState {
             return None;
         }
         let mut found: Vec<(&'static str, Action)> = Vec::new();
-        match self.tab {
-            ActiveTab::Apps => {
-                for cat in &self.apps {
-                    for item in &cat.items {
-                        if self.matches(item.name) {
-                            found.push((item.name, item.action.clone()));
-                        }
-                    }
+        for cat in &self.apps {
+            let cat_m = self.matches(cat.title);
+            for item in &cat.items {
+                if cat_m || self.matches(item.name) {
+                    found.push((item.name, item.action.clone()));
                 }
             }
-            ActiveTab::Dev => {
-                for cat in &self.dev {
-                    for item in &cat.items {
-                        if self.matches(item.name) {
-                            found.push((item.name, item.action.clone()));
-                        }
-                    }
+        }
+        for cat in &self.dev {
+            let cat_m = self.matches(cat.title);
+            for item in &cat.items {
+                if cat_m || self.matches(item.name) {
+                    found.push((item.name, item.action.clone()));
                 }
             }
-            ActiveTab::Tweaks => {
-                for tw in &self.tweaks {
-                    if self.matches(tw.name) || self.matches(tw.description) {
-                        found.push((tw.name, tw.on.clone()));
-                    }
-                }
-                for st in &self.settings {
-                    if self.matches(st.name) {
-                        found.push((st.name, st.action.clone()));
-                    }
-                }
+        }
+        for tw in &self.tweaks {
+            if self.matches(tw.name) || self.matches(tw.description) || self.matches(tw.category) {
+                found.push((tw.name, tw.on.clone()));
+            }
+        }
+        for st in &self.settings {
+            if self.matches(st.name) {
+                found.push((st.name, st.action.clone()));
             }
         }
         if found.len() == 1 {
@@ -867,10 +873,14 @@ impl AppState {
         let body_bottom = h - footer_h;
         let view_h = (body_bottom - body_top).max(1);
 
-        match self.tab {
-            ActiveTab::Apps => self.paint_columns(hdc, content_w, body_top, body_bottom, false),
-            ActiveTab::Dev => self.paint_columns(hdc, content_w, body_top, body_bottom, true),
-            ActiveTab::Tweaks => self.paint_tweaks(hdc, content_w, body_top, body_bottom),
+        if !self.query_lower().is_empty() {
+            self.paint_global_search(hdc, content_w, body_top, body_bottom);
+        } else {
+            match self.tab {
+                ActiveTab::Apps => self.paint_columns(hdc, content_w, body_top, body_bottom, false),
+                ActiveTab::Dev => self.paint_columns(hdc, content_w, body_top, body_bottom, true),
+                ActiveTab::Tweaks => self.paint_tweaks(hdc, content_w, body_top, body_bottom),
+            }
         }
         self.clamp_scroll(view_h);
 
@@ -1072,6 +1082,190 @@ impl AppState {
 
     fn hover_matches(&self, r: &RECT) -> bool {
         pt_in_rect(r, self.mouse_x, self.mouse_y)
+    }
+
+    fn paint_global_search(&mut self, hdc: HDC, w: i32, body_top: i32, body_bottom: i32) {
+        let pad = 16;
+        let card_w = (w - pad * 2).max(320);
+        let q = self.query_lower();
+        let mut y = 12;
+        let mut any_match = false;
+
+        // 1. Matching Apps & Dev items
+        for (is_dev, section_label) in [(false, "Apps"), (true, "Dev")] {
+            let cats: Vec<Category> = if is_dev { self.dev.clone() } else { self.apps.clone() };
+            let mut rows: Vec<(usize, usize, &'static str, &'static str, Action)> = Vec::new();
+            for (ci, cat) in cats.iter().enumerate() {
+                let cm = cat.title.to_lowercase().contains(&q);
+                for (ii, item) in cat.items.iter().enumerate() {
+                    if cm || item.name.to_lowercase().contains(&q) {
+                        rows.push((ci, ii, cat.title, item.name, item.action.clone()));
+                    }
+                }
+            }
+            if rows.is_empty() {
+                continue;
+            }
+            any_match = true;
+            let row_h = 30;
+            let card_h = 34 + 10 + (rows.len() as i32) * row_h;
+            let top = body_top + y - self.scroll_y;
+            let bot = top + card_h;
+            if bot >= body_top && top <= body_bottom {
+                let cr = RECT { left: pad, top, right: pad + card_w, bottom: bot };
+                draw_round_box(hdc, &cr, CARD_BG, BORDER, 8);
+                let hr = RECT { left: pad + 1, top: top + 1, right: pad + card_w - 1, bottom: top + 30 };
+                fill_rect(hdc, &hr, HEADER_BG);
+                let ht = RECT { left: pad + 12, top, right: pad + card_w - 10, bottom: top + 30 };
+                draw_text(hdc, section_label, &ht, ACCENT, self.font_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                let mut ry = top + 36;
+                for (ci, ii, cat_title, name, action) in &rows {
+                    if ry + 26 >= body_top && ry <= body_bottom {
+                        let checked = if is_dev {
+                            self.checked_dev.contains(&(*ci, *ii))
+                        } else {
+                            self.checked_apps.contains(&(*ci, *ii))
+                        };
+                        let cb_r = RECT { left: pad + 10, top: ry, right: pad + 34, bottom: ry + 24 };
+                        draw_round_box(hdc, &cb_r, if checked { ACCENT } else { BG }, if checked { ACCENT } else { BORDER }, 4);
+                        self.hits.push(HitBox {
+                            rect: cb_r,
+                            action: if is_dev {
+                                HitAction::ToggleDevCheck(*ci, *ii)
+                            } else {
+                                HitAction::ToggleAppCheck(*ci, *ii)
+                            },
+                        });
+
+                        let btn_r = RECT { left: cb_r.right + 2, top: ry, right: pad + card_w - 180, bottom: ry + 24 };
+                        let hov = self.hover_matches(&btn_r);
+                        draw_round_box(hdc, &btn_r, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 4);
+                        let bt = RECT { left: btn_r.left + 8, top: btn_r.top, right: btn_r.right - 6, bottom: btn_r.bottom };
+                        draw_text(hdc, name, &bt, TEXT, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        self.hits.push(HitBox {
+                            rect: btn_r,
+                            action: HitAction::RunItem { name, action: action.clone() },
+                        });
+
+                        let cat_r = RECT { left: btn_r.right + 10, top: ry, right: pad + card_w - 10, bottom: ry + 24 };
+                        draw_text(hdc, cat_title, &cat_r, MUTED, self.font_small, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                    }
+                    ry += row_h;
+                }
+            }
+            y += card_h + 14;
+        }
+
+        // 2. Matching Tweaks
+        let vis_tw: Vec<TweakItem> = self
+            .tweaks
+            .iter()
+            .filter(|t| {
+                t.name.to_lowercase().contains(&q)
+                    || t.description.to_lowercase().contains(&q)
+                    || t.category.to_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect();
+        if !vis_tw.is_empty() {
+            any_match = true;
+            let row_h = 48;
+            let card_h = 34 + 10 + (vis_tw.len() as i32) * row_h;
+            let top = body_top + y - self.scroll_y;
+            let bot = top + card_h;
+            if bot >= body_top && top <= body_bottom {
+                let cr = RECT { left: pad, top, right: pad + card_w, bottom: bot };
+                draw_round_box(hdc, &cr, CARD_BG, BORDER, 8);
+                let hr = RECT { left: pad + 1, top: top + 1, right: pad + card_w - 1, bottom: top + 30 };
+                fill_rect(hdc, &hr, HEADER_BG);
+                let ht = RECT { left: pad + 12, top, right: pad + card_w - 10, bottom: top + 30 };
+                draw_text(hdc, "Tweaks", &ht, ACCENT, self.font_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                let mut ry = top + 36;
+                for tw in &vis_tw {
+                    if ry + row_h >= body_top && ry <= body_bottom {
+                        let tr = RECT { left: pad + 12, top: ry + 2, right: pad + card_w - 150, bottom: ry + 22 };
+                        draw_text(hdc, tw.name, &tr, TEXT, self.font_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        let dr = RECT { left: pad + 12, top: ry + 22, right: pad + card_w - 150, bottom: ry + 42 };
+                        draw_text(hdc, tw.description, &dr, MUTED, self.font_small, DT_LEFT | DT_VCENTER | DT_WORDBREAK | DT_END_ELLIPSIS);
+
+                        let run_r = RECT { left: pad + card_w - 68, top: ry + 10, right: pad + card_w - 12, bottom: ry + 34 };
+                        let run_hov = self.hover_matches(&run_r);
+                        draw_round_box(hdc, &run_r, ACCENT, if run_hov { TEXT } else { ACCENT }, 5);
+                        draw_text(hdc, "Run", &run_r, BG, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        self.hits.push(HitBox {
+                            rect: run_r,
+                            action: HitAction::RunItem { name: tw.name, action: tw.on.clone() },
+                        });
+
+                        if let Some(ref off) = tw.off {
+                            let rev_r = RECT { left: run_r.left - 66, top: ry + 10, right: run_r.left - 8, bottom: ry + 34 };
+                            let hov = self.hover_matches(&rev_r);
+                            draw_round_box(hdc, &rev_r, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 5);
+                            draw_text(hdc, "Revert", &rev_r, TEXT, self.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                            self.hits.push(HitBox {
+                                rect: rev_r,
+                                action: HitAction::RunItem { name: tw.name, action: off.clone() },
+                            });
+                        }
+
+                        let sep = RECT { left: pad + 10, top: ry + row_h - 1, right: pad + card_w - 10, bottom: ry + row_h };
+                        fill_rect(hdc, &sep, BORDER);
+                    }
+                    ry += row_h;
+                }
+            }
+            y += card_h + 14;
+        }
+
+        // 3. Matching Settings
+        let vis_s: Vec<SettingItem> = self
+            .settings
+            .iter()
+            .filter(|s| s.name.to_lowercase().contains(&q) || "settings control panel".contains(&q))
+            .cloned()
+            .collect();
+        if !vis_s.is_empty() {
+            any_match = true;
+            let row_h = 30;
+            let card_h = 34 + 10 + (vis_s.len() as i32) * row_h;
+            let top = body_top + y - self.scroll_y;
+            let bot = top + card_h;
+            if bot >= body_top && top <= body_bottom {
+                let cr = RECT { left: pad, top, right: pad + card_w, bottom: bot };
+                draw_round_box(hdc, &cr, CARD_BG, BORDER, 8);
+                let hr = RECT { left: pad + 1, top: top + 1, right: pad + card_w - 1, bottom: top + 30 };
+                fill_rect(hdc, &hr, HEADER_BG);
+                let ht = RECT { left: pad + 12, top, right: pad + card_w - 10, bottom: top + 30 };
+                draw_text(hdc, "Settings", &ht, ACCENT, self.font_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                let mut sy = top + 36;
+                for st in &vis_s {
+                    let br = RECT { left: pad + 10, top: sy, right: pad + card_w - 10, bottom: sy + 25 };
+                    if br.bottom >= body_top && br.top <= body_bottom {
+                        let hov = self.hover_matches(&br);
+                        draw_round_box(hdc, &br, if hov { BTN_HOVER } else { BTN_BG }, if hov { ACCENT } else { BORDER }, 4);
+                        let bt = RECT { left: br.left + 8, top: br.top, right: br.right - 6, bottom: br.bottom };
+                        draw_text(hdc, st.name, &bt, TEXT, self.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                        self.hits.push(HitBox {
+                            rect: br,
+                            action: HitAction::RunItem { name: st.name, action: st.action.clone() },
+                        });
+                    }
+                    sy += row_h;
+                }
+            }
+            y += card_h + 14;
+        }
+
+        if !any_match {
+            let empty_r = RECT { left: pad, top: body_top + 48, right: pad + card_w, bottom: body_top + 88 };
+            let msg = format!("No results found for \"{}\"", self.search.trim());
+            draw_text(hdc, &msg, &empty_r, MUTED, self.font_card, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+
+        self.content_h = y + 12;
     }
 
     fn paint_columns(&mut self, hdc: HDC, w: i32, body_top: i32, body_bottom: i32, is_dev: bool) {

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.1] - 2027-01-01
+
+### Fixed
+
+- Make the search bar search globally across **all tabs** (**Apps**, **Dev**, **Tweaks**, and **Settings**) in a unified results view instead of only filtering the active tab.
+- Update Enter-to-launch (`single_search_match`) to match across all tabs and clear the search box when clicking a tab pill.
+
 ## [3.7.0] - 2026-12-31
 
 ### Added
